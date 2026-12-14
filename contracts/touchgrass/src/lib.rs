@@ -21,8 +21,17 @@
 //!   por puesto) y el builder marca cuáles le sirvieron y qué hizo con ellas.
 //!   Cada opinión marcada útil suma reputación a quien la dejó y cuenta como
 //!   aporte para su nivel: se sube opinando útil, no solo asistiendo.
-//! - Noche de feria: un organizador sube 3 puestos al escenario y cada cuenta
-//!   vota una vez mientras dura.
+//!   Cada opinión vive en su propia clave: dejar la número 100 cuesta lo
+//!   mismo que dejar la primera, y se leen por páginas.
+//! - Tope contra la colusión: entre un avance y el siguiente, un builder
+//!   marca útil a lo más una opinión de la misma cuenta, sumando todos sus
+//!   puestos.
+//! - Ocultar: el dueño del puesto, un organizador o el administrador pueden
+//!   sacar de la vista una opinión abusiva. El registro no se borra: deja de
+//!   salir en las listas y el puesto lleva la cuenta de cuántas ocultó.
+//! - Noche de feria: un organizador sube 3 puestos al escenario, ligados a
+//!   uno de sus eventos. Vota una vez cada cuenta que hizo check-in en ese
+//!   evento con el QR de la puerta, mientras dura la feria.
 //!
 //! Lo personal (nombre, en qué trabaja, qué busca y qué ofrece) no se guarda
 //! aquí: vive fuera de la cadena para que la persona lo pueda cambiar o borrar.
@@ -79,6 +88,8 @@ pub const MAX_OPINIONES: u32 = 100;
 pub const MAX_AVANCES: u32 = 50;
 /// Puestos que suben al escenario en una noche de feria.
 pub const PUESTOS_POR_FERIA: u32 = 3;
+/// Máximo de opiniones que devuelve una página de `opiniones`.
+pub const MAX_PAGINA: u32 = 20;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -138,6 +149,14 @@ pub enum Error {
     PuestoNoEnFeria = 26,
     /// El puesto llegó al máximo de opiniones o avances.
     PuestoLleno = 27,
+    /// Para votar hay que haber hecho check-in en el evento de la feria.
+    SinCheckIn = 28,
+    /// Ese builder ya marcó útil una opinión de esa cuenta desde su último avance.
+    TopeDeUtiles = 29,
+    /// La opinión está oculta: no se puede marcar útil.
+    OpinionOculta = 30,
+    /// Esa opinión ya estaba oculta.
+    YaOculta = 31,
 }
 
 #[contracttype]
@@ -263,23 +282,31 @@ pub struct Puesto {
     pub busca_equipo: bool,
     /// Cuántos avances ha mostrado.
     pub avances: u32,
-    /// Cuántas opiniones ha recibido.
+    /// Cuántas opiniones ha recibido (incluye las ocultas).
     pub opiniones: u32,
+    /// Cuántas de esas opiniones están ocultas.
+    pub ocultas: u32,
     pub creado: u64,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Opinion {
+    /// Número de la opinión dentro del puesto (desde 0).
+    pub indice: u32,
     pub autor: Address,
     pub texto: String,
     /// Ledger en que se dejó.
     pub ledger: u32,
     pub fecha: u64,
+    /// Cuántos avances llevaba el puesto cuando se dejó.
+    pub avance: u32,
     /// El builder la marcó como útil.
     pub util: bool,
     /// Lo que el builder hizo con ella.
     pub que_hice: String,
+    /// Fue sacada de la vista. El registro sigue en la red.
+    pub oculta: bool,
 }
 
 #[contracttype]
@@ -295,6 +322,8 @@ pub struct Avance {
 pub struct Feria {
     pub id: u32,
     pub organizador: Address,
+    /// Evento cuyo check-in habilita el voto.
+    pub evento: u32,
     pub puestos: Vec<u32>,
     pub inicio: u64,
     pub fin: u64,
@@ -320,8 +349,14 @@ enum Clave {
     SigPuesto,
     Puesto(u32),
     Avances(u32),
-    Opiniones(u32),
+    /// (puesto, índice) -> Opinion. Una clave por opinión.
+    Opinion(u32, u32),
+    /// (puesto, autor) -> índice de su opinión.
     Opino(u32, Address),
+    /// Avances que un builder ha mostrado entre todos sus puestos.
+    AvancesDe(Address),
+    /// (builder, autor, avances del builder) -> ya le marcó una útil.
+    UtilDada(Address, Address, u32),
     SigFeria,
     Feria(u32),
     Votos(u32),
@@ -406,6 +441,14 @@ pub struct MarcadaUtil {
     pub puesto: u32,
     pub opinion: u32,
     pub autor: Address,
+}
+
+#[contractevent]
+pub struct OpinionOcultada {
+    #[topic]
+    pub puesto: u32,
+    pub opinion: u32,
+    pub por: Address,
 }
 
 #[contractevent]
@@ -783,6 +826,7 @@ impl Touchgrass {
             busca_equipo,
             avances: 0,
             opiniones: 0,
+            ocultas: 0,
             creado: env.ledger().timestamp(),
         };
         Self::guardar(&env, &Clave::Puesto(id), &puesto);
@@ -822,6 +866,8 @@ impl Touchgrass {
         Self::guardar(&env, &Clave::Avances(puesto), &lista);
         p.avances = lista.len();
         Self::guardar(&env, &Clave::Puesto(puesto), &p);
+        let total = Self::avances_de(env.clone(), builder.clone()) + 1;
+        Self::guardar(&env, &Clave::AvancesDe(builder), &total);
         AvanceMostrado {
             puesto,
             numero: p.avances,
@@ -831,7 +877,8 @@ impl Touchgrass {
     }
 
     /// Deja una opinión firmada. Una por cuenta y puesto; el dueño no opina
-    /// el suyo. Devuelve el índice de la opinión (desde 0).
+    /// el suyo. Devuelve el índice de la opinión (desde 0). Cada opinión se
+    /// guarda en su propia clave, así el costo no crece con el puesto.
     pub fn opinar(env: Env, persona: Address, puesto: u32, texto: String) -> Result<u32, Error> {
         persona.require_auth();
         let mut p = Self::puesto(env.clone(), puesto)?;
@@ -843,22 +890,27 @@ impl Touchgrass {
             return Err(Error::YaOpino);
         }
         Self::revisar_texto(&texto, MAX_TEXTO)?;
-        let mut lista = Self::opiniones(env.clone(), puesto);
-        if lista.len() >= MAX_OPINIONES {
+        if p.opiniones >= MAX_OPINIONES {
             return Err(Error::PuestoLleno);
         }
-        let indice = lista.len();
-        lista.push_back(Opinion {
-            autor: persona.clone(),
-            texto,
-            ledger: env.ledger().sequence(),
-            fecha: env.ledger().timestamp(),
-            util: false,
-            que_hice: String::from_str(&env, ""),
-        });
-        Self::guardar(&env, &Clave::Opiniones(puesto), &lista);
-        Self::guardar(&env, &ya, &true);
-        p.opiniones = lista.len();
+        let indice = p.opiniones;
+        Self::guardar(
+            &env,
+            &Clave::Opinion(puesto, indice),
+            &Opinion {
+                indice,
+                autor: persona.clone(),
+                texto,
+                ledger: env.ledger().sequence(),
+                fecha: env.ledger().timestamp(),
+                avance: p.avances,
+                util: false,
+                que_hice: String::from_str(&env, ""),
+                oculta: false,
+            },
+        );
+        Self::guardar(&env, &ya, &indice);
+        p.opiniones = indice + 1;
         Self::guardar(&env, &Clave::Puesto(puesto), &p);
         OpinionDejada {
             puesto,
@@ -871,6 +923,8 @@ impl Touchgrass {
 
     /// El dueño marca que una opinión le sirvió y cuenta qué hizo con ella.
     /// Suma reputación (y un aporte para el nivel) a quien la dejó.
+    /// Tope: entre un avance y el siguiente, el mismo builder marca útil a
+    /// lo más una opinión de la misma cuenta, sumando todos sus puestos.
     pub fn marcar_util(
         env: Env,
         builder: Address,
@@ -884,16 +938,26 @@ impl Touchgrass {
             return Err(Error::NoAutorizado);
         }
         Self::revisar_texto(&que_hice, MAX_TEXTO)?;
-        let mut lista = Self::opiniones(env.clone(), puesto);
-        let mut op = lista.get(opinion).ok_or(Error::OpinionNoExiste)?;
+        let mut op = Self::opinion(env.clone(), puesto, opinion)?;
+        if op.oculta {
+            return Err(Error::OpinionOculta);
+        }
         if op.util {
             return Err(Error::YaMarcada);
         }
+        let autor = op.autor.clone();
+        let tope = Clave::UtilDada(
+            builder.clone(),
+            autor.clone(),
+            Self::avances_de(env.clone(), builder),
+        );
+        if env.storage().persistent().has(&tope) {
+            return Err(Error::TopeDeUtiles);
+        }
+        Self::guardar(&env, &tope, &true);
         op.util = true;
         op.que_hice = que_hice;
-        let autor = op.autor.clone();
-        lista.set(opinion, op);
-        Self::guardar(&env, &Clave::Opiniones(puesto), &lista);
+        Self::guardar(&env, &Clave::Opinion(puesto, opinion), &op);
         Self::sumar(&env, &autor, |p| p.utiles += 1);
         MarcadaUtil {
             puesto,
@@ -904,16 +968,52 @@ impl Touchgrass {
         Ok(())
     }
 
+    /// Saca de la vista una opinión abusiva. Puede hacerlo el dueño del
+    /// puesto, un organizador o el administrador. El registro no se borra:
+    /// `opinion` la sigue devolviendo con `oculta = true`, pero deja de salir
+    /// en `opiniones`. No se deshace, y la reputación ya ganada no se quita.
+    pub fn ocultar(env: Env, quien: Address, puesto: u32, opinion: u32) -> Result<(), Error> {
+        quien.require_auth();
+        let mut p = Self::puesto(env.clone(), puesto)?;
+        if p.dueno != quien
+            && !Self::es_organizador(env.clone(), quien.clone())
+            && Self::admin(env.clone()) != quien
+        {
+            return Err(Error::NoAutorizado);
+        }
+        let mut op = Self::opinion(env.clone(), puesto, opinion)?;
+        if op.oculta {
+            return Err(Error::YaOculta);
+        }
+        op.oculta = true;
+        Self::guardar(&env, &Clave::Opinion(puesto, opinion), &op);
+        p.ocultas += 1;
+        Self::guardar(&env, &Clave::Puesto(puesto), &p);
+        OpinionOcultada {
+            puesto,
+            opinion,
+            por: quien,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     /// Un organizador sube 3 puestos al escenario con una ventana de votación.
+    /// `evento` es uno de sus eventos: solo vota quien hizo check-in ahí.
     pub fn crear_feria(
         env: Env,
         organizador: Address,
+        evento: u32,
         puestos: Vec<u32>,
         inicio: u64,
         fin: u64,
     ) -> Result<u32, Error> {
         organizador.require_auth();
         if !Self::es_organizador(env.clone(), organizador.clone()) {
+            return Err(Error::NoAutorizado);
+        }
+        // Quien controla la puerta del evento decide quién puede votar.
+        if Self::leer_evento(&env, evento)?.organizador != organizador {
             return Err(Error::NoAutorizado);
         }
         if fin <= inicio {
@@ -942,6 +1042,7 @@ impl Touchgrass {
             &Feria {
                 id,
                 organizador,
+                evento,
                 puestos,
                 inicio,
                 fin,
@@ -954,13 +1055,17 @@ impl Touchgrass {
     }
 
     /// Un voto por cuenta y feria, mientras dura, por un puesto del
-    /// escenario que no sea el propio.
+    /// escenario que no sea el propio. Solo vota quien hizo check-in con el
+    /// QR de la puerta en el evento de la feria.
     pub fn votar(env: Env, persona: Address, feria: u32, puesto: u32) -> Result<(), Error> {
         persona.require_auth();
         let f = Self::feria(env.clone(), feria)?;
         let ahora = env.ledger().timestamp();
         if ahora < f.inicio || ahora > f.fin {
             return Err(Error::FueraDeHorario);
+        }
+        if !Self::asistio(env.clone(), persona.clone(), f.evento) {
+            return Err(Error::SinCheckIn);
         }
         let pos = f
             .puestos
@@ -999,11 +1104,41 @@ impl Touchgrass {
         sig - 1
     }
 
-    pub fn opiniones(env: Env, puesto: u32) -> Vec<Opinion> {
+    /// Una página de opiniones visibles: revisa los índices desde `desde`,
+    /// a lo más `cuantas` (tope `MAX_PAGINA`), y se salta las ocultas. Para
+    /// seguir, pide otra página desde `desde + cuantas`. El total está en
+    /// `puesto(id).opiniones`.
+    pub fn opiniones(env: Env, puesto: u32, desde: u32, cuantas: u32) -> Vec<Opinion> {
+        let mut salida = Vec::new(&env);
+        let total = match Self::puesto(env.clone(), puesto) {
+            Ok(p) => p.opiniones,
+            Err(_) => return salida,
+        };
+        let hasta = desde.saturating_add(cuantas.min(MAX_PAGINA)).min(total);
+        for i in desde..hasta {
+            if let Ok(op) = Self::opinion(env.clone(), puesto, i) {
+                if !op.oculta {
+                    salida.push_back(op);
+                }
+            }
+        }
+        salida
+    }
+
+    /// Una opinión por su índice, también si está oculta.
+    pub fn opinion(env: Env, puesto: u32, indice: u32) -> Result<Opinion, Error> {
         env.storage()
             .persistent()
-            .get(&Clave::Opiniones(puesto))
-            .unwrap_or(Vec::new(&env))
+            .get(&Clave::Opinion(puesto, indice))
+            .ok_or(Error::OpinionNoExiste)
+    }
+
+    /// Avances que un builder ha mostrado entre todos sus puestos.
+    pub fn avances_de(env: Env, builder: Address) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&Clave::AvancesDe(builder))
+            .unwrap_or(0)
     }
 
     pub fn avances(env: Env, puesto: u32) -> Vec<Avance> {

@@ -498,11 +498,14 @@ fn una_opinion_por_persona_por_puesto() {
         Err(Ok(Error::YaOpino))
     );
     assert_eq!(c.c.opinar(&carla, &p, &txt(&c, "Cobra en CLP")), 1);
-    let ops = c.c.opiniones(&p);
+    let ops = c.c.opiniones(&p, &0, &MAX_PAGINA);
     assert_eq!(ops.len(), 2);
     assert_eq!(ops.get(0).unwrap().autor, beto);
+    assert_eq!(ops.get(1).unwrap().indice, 1);
     assert!(!ops.get(0).unwrap().util);
     assert_eq!(c.c.puesto(&p).opiniones, 2);
+    assert_eq!(c.c.opinion(&p, &1).autor, carla);
+    assert_eq!(c.c.try_opinion(&p, &2), Err(Ok(Error::OpinionNoExiste)));
 }
 
 #[test]
@@ -542,7 +545,7 @@ fn solo_el_dueno_marca_util_y_una_vez() {
     assert_eq!(c.c.reputacion(&beto), 0);
     assert_eq!(c.c.nivel(&beto), 0);
     c.c.marcar_util(&ana, &p, &0, &txt(&c, "Agregué cola offline"));
-    let op = c.c.opiniones(&p).get(0).unwrap();
+    let op = c.c.opinion(&p, &0);
     assert!(op.util);
     assert_eq!(op.que_hice, txt(&c, "Agregué cola offline"));
     assert_eq!(
@@ -564,8 +567,15 @@ fn feria_de_tres(c: &Ctx) -> (u32, [Address; 3], [u32; 3]) {
     ];
     let lista = Vec::from_array(&c.env, ps);
     let ahora = c.env.ledger().timestamp();
-    let f = c.c.crear_feria(&c.org, &lista, &ahora, &(ahora + 3 * 3600));
+    let f = c.c.crear_feria(&c.org, &c.taller, &lista, &ahora, &(ahora + 3 * 3600));
     (f, duenos, ps)
+}
+
+/// Una persona nueva que ya hizo check-in en el evento de la feria.
+fn en_la_sala(c: &Ctx) -> Address {
+    let p = persona(c);
+    entrar(c, &p, c.taller, true);
+    p
 }
 
 #[test]
@@ -579,33 +589,45 @@ fn crear_feria_tiene_reglas() {
     let ahora = c.env.ledger().timestamp();
     let extrano = persona(&c);
     assert_eq!(
-        c.c.try_crear_feria(&extrano, &Vec::from_array(&c.env, ps), &ahora, &(ahora + 10)),
+        c.c.try_crear_feria(&extrano, &c.taller, &Vec::from_array(&c.env, ps), &ahora, &(ahora + 10)),
         Err(Ok(Error::NoAutorizado))
     );
     assert_eq!(
-        c.c.try_crear_feria(&c.org, &Vec::from_array(&c.env, [ps[0], ps[1]]), &ahora, &(ahora + 10)),
+        c.c.try_crear_feria(&c.org, &c.taller, &Vec::from_array(&c.env, [ps[0], ps[1]]), &ahora, &(ahora + 10)),
         Err(Ok(Error::PuestosInvalidos))
     );
     assert_eq!(
-        c.c.try_crear_feria(&c.org, &Vec::from_array(&c.env, [ps[0], ps[0], ps[1]]), &ahora, &(ahora + 10)),
+        c.c.try_crear_feria(&c.org, &c.taller, &Vec::from_array(&c.env, [ps[0], ps[0], ps[1]]), &ahora, &(ahora + 10)),
         Err(Ok(Error::PuestosInvalidos))
     );
     assert_eq!(
-        c.c.try_crear_feria(&c.org, &Vec::from_array(&c.env, [ps[0], ps[1], 99]), &ahora, &(ahora + 10)),
+        c.c.try_crear_feria(&c.org, &c.taller, &Vec::from_array(&c.env, [ps[0], ps[1], 99]), &ahora, &(ahora + 10)),
         Err(Ok(Error::PuestoNoExiste))
     );
     assert_eq!(
-        c.c.try_crear_feria(&c.org, &Vec::from_array(&c.env, ps), &ahora, &ahora),
+        c.c.try_crear_feria(&c.org, &c.taller, &Vec::from_array(&c.env, ps), &ahora, &ahora),
         Err(Ok(Error::FechasInvalidas))
     );
     assert_eq!(c.c.try_feria(&7), Err(Ok(Error::FeriaNoExiste)));
+    // La feria va ligada a un evento que existe y que es de quien la crea.
+    assert_eq!(c.c.feria(&f).evento, c.taller);
+    assert_eq!(
+        c.c.try_crear_feria(&c.org, &99, &Vec::from_array(&c.env, ps), &ahora, &(ahora + 10)),
+        Err(Ok(Error::EventoNoExiste))
+    );
+    let otra_org = persona(&c);
+    c.c.autorizar_organizador(&otra_org, &true);
+    assert_eq!(
+        c.c.try_crear_feria(&otra_org, &c.taller, &Vec::from_array(&c.env, ps), &ahora, &(ahora + 10)),
+        Err(Ok(Error::NoAutorizado))
+    );
 }
 
 #[test]
 fn un_voto_por_persona_por_feria() {
     let c = montar();
     let (f, _, ps) = feria_de_tres(&c);
-    let (diego, eli) = (persona(&c), persona(&c));
+    let (diego, eli) = (en_la_sala(&c), en_la_sala(&c));
     c.c.votar(&diego, &f, &ps[1]);
     assert_eq!(c.c.try_votar(&diego, &f, &ps[2]), Err(Ok(Error::YaVoto)));
     c.c.votar(&eli, &f, &ps[1]);
@@ -616,7 +638,7 @@ fn un_voto_por_persona_por_feria() {
 fn votar_fuera_de_la_ventana_falla() {
     let c = montar();
     let (f, _, ps) = feria_de_tres(&c);
-    let diego = persona(&c);
+    let diego = en_la_sala(&c);
     let fin = c.c.feria(&f).fin;
     c.env.ledger().set_timestamp(fin + 1);
     assert_eq!(c.c.try_votar(&diego, &f, &ps[0]), Err(Ok(Error::FueraDeHorario)));
@@ -631,6 +653,7 @@ fn votar_fuera_de_la_ventana_falla() {
 fn nadie_vota_su_propio_puesto_ni_uno_fuera_del_escenario() {
     let c = montar();
     let (f, duenos, ps) = feria_de_tres(&c);
+    entrar(&c, &duenos[0], c.taller, true);
     assert_eq!(c.c.try_votar(&duenos[0], &f, &ps[0]), Err(Ok(Error::PropioPuesto)));
     let otro_dueno = persona(&c);
     let fuera = abrir(&c, &otro_dueno, "Fuera");
@@ -638,4 +661,147 @@ fn nadie_vota_su_propio_puesto_ni_uno_fuera_del_escenario() {
     assert_eq!(c.c.try_votar(&duenos[0], &9, &ps[1]), Err(Ok(Error::FeriaNoExiste)));
     // El dueño sí vota por otro puesto.
     c.c.votar(&duenos[0], &f, &ps[1]);
+}
+
+// ------------------------------------------- reglas para gente real
+
+#[test]
+fn votar_sin_check_in_falla() {
+    let c = montar();
+    let (f, _, ps) = feria_de_tres(&c);
+    let diego = persona(&c);
+    assert_eq!(c.c.try_votar(&diego, &f, &ps[0]), Err(Ok(Error::SinCheckIn)));
+    assert_eq!(c.c.resultados(&f), Vec::from_array(&c.env, [0u32, 0, 0]));
+    // Con el QR de la puerta, sí.
+    entrar(&c, &diego, c.taller, false);
+    c.c.votar(&diego, &f, &ps[0]);
+    assert_eq!(c.c.resultados(&f), Vec::from_array(&c.env, [1u32, 0, 0]));
+}
+
+#[test]
+fn el_check_in_de_otro_evento_no_habilita_el_voto() {
+    let c = montar();
+    let (f, _, ps) = feria_de_tres(&c);
+    let hack = otro_evento(&c, "Hackathon");
+    let diego = persona(&c);
+    entrar(&c, &diego, hack, true);
+    assert_eq!(c.c.try_votar(&diego, &f, &ps[0]), Err(Ok(Error::SinCheckIn)));
+}
+
+#[test]
+fn segunda_util_a_la_misma_cuenta_falla_hasta_el_siguiente_avance() {
+    let c = montar();
+    let (ana, beto, carla) = (persona(&c), persona(&c), persona(&c));
+    // Ana tiene dos puestos y Beto opina en los dos.
+    let p1 = abrir(&c, &ana, "Feria Pay");
+    let p2 = abrir(&c, &ana, "Feria Pay Lite");
+    c.c.opinar(&beto, &p1, &txt(&c, "Falta modo sin conexión"));
+    c.c.opinar(&beto, &p2, &txt(&c, "Muy bien todo"));
+    c.c.opinar(&carla, &p2, &txt(&c, "Cobra en CLP"));
+    c.c.marcar_util(&ana, &p1, &0, &txt(&c, "Agregué cola offline"));
+    assert_eq!(
+        c.c.try_marcar_util(&ana, &p2, &0, &txt(&c, "Gracias")),
+        Err(Ok(Error::TopeDeUtiles))
+    );
+    assert_eq!(c.c.reputacion(&beto), 1);
+    assert!(!c.c.opinion(&p2, &0).util);
+    // El tope es por cuenta: la opinión de Carla sí se puede marcar.
+    c.c.marcar_util(&ana, &p2, &1, &txt(&c, "Montos en pesos"));
+    assert_eq!(c.c.reputacion(&carla), 1);
+    // Con un avance nuevo de Ana, puede volver a marcar una de Beto.
+    c.c.mostrar_avance(&ana, &p2, &txt(&c, "Versión liviana publicada"));
+    assert_eq!(c.c.avances_de(&ana), 1);
+    c.c.marcar_util(&ana, &p2, &0, &txt(&c, "Simplifiqué el flujo"));
+    assert_eq!(c.c.reputacion(&beto), 2);
+}
+
+#[test]
+fn opinion_oculta_no_se_lista_pero_el_registro_queda() {
+    let c = montar();
+    let (ana, beto, carla, diego) = (persona(&c), persona(&c), persona(&c), persona(&c));
+    let p = abrir(&c, &ana, "Feria Pay");
+    c.c.opinar(&beto, &p, &txt(&c, "Insulto"));
+    c.c.opinar(&carla, &p, &txt(&c, "Cobra en CLP"));
+    c.c.opinar(&diego, &p, &txt(&c, "Otro insulto"));
+    // Alguien cualquiera no puede ocultar.
+    assert_eq!(c.c.try_ocultar(&carla, &p, &0), Err(Ok(Error::NoAutorizado)));
+    // El dueño del puesto sí.
+    c.c.ocultar(&ana, &p, &0);
+    let ops = c.c.opiniones(&p, &0, &MAX_PAGINA);
+    assert_eq!(ops.len(), 2);
+    assert_eq!(ops.get(0).unwrap().autor, carla);
+    assert_eq!(ops.get(0).unwrap().indice, 1);
+    // El registro sigue, marcado como oculto, y el puesto lleva la cuenta.
+    let oculta = c.c.opinion(&p, &0);
+    assert!(oculta.oculta);
+    assert_eq!(oculta.autor, beto);
+    assert_eq!(c.c.puesto(&p).opiniones, 3);
+    assert_eq!(c.c.puesto(&p).ocultas, 1);
+    // No se oculta dos veces ni se marca útil una oculta.
+    assert_eq!(c.c.try_ocultar(&ana, &p, &0), Err(Ok(Error::YaOculta)));
+    assert_eq!(
+        c.c.try_marcar_util(&ana, &p, &0, &txt(&c, "...")),
+        Err(Ok(Error::OpinionOculta))
+    );
+    // Un organizador también puede ocultar; una que no existe, no.
+    c.c.ocultar(&c.org, &p, &2);
+    assert_eq!(c.c.puesto(&p).ocultas, 2);
+    assert_eq!(c.c.opiniones(&p, &0, &MAX_PAGINA).len(), 1);
+    assert_eq!(c.c.try_ocultar(&c.org, &p, &9), Err(Ok(Error::OpinionNoExiste)));
+    // Quien fue ocultado sigue sin poder opinar de nuevo en ese puesto.
+    assert_eq!(c.c.try_opinar(&beto, &p, &txt(&c, "De nuevo")), Err(Ok(Error::YaOpino)));
+}
+
+#[test]
+fn las_opiniones_se_leen_por_paginas() {
+    let c = montar();
+    let ana = persona(&c);
+    let p = abrir(&c, &ana, "Feria Pay");
+    for _ in 0..45 {
+        c.c.opinar(&persona(&c), &p, &txt(&c, "Una opinión"));
+    }
+    // Una página nunca trae más de MAX_PAGINA.
+    let primera = c.c.opiniones(&p, &0, &100);
+    assert_eq!(primera.len(), MAX_PAGINA);
+    assert_eq!(primera.get(0).unwrap().indice, 0);
+    let segunda = c.c.opiniones(&p, &MAX_PAGINA, &MAX_PAGINA);
+    assert_eq!(segunda.get(0).unwrap().indice, MAX_PAGINA);
+    let ultima = c.c.opiniones(&p, &(2 * MAX_PAGINA), &MAX_PAGINA);
+    assert_eq!(ultima.len(), 5);
+    assert_eq!(c.c.opiniones(&p, &45, &MAX_PAGINA).len(), 0);
+    assert_eq!(c.c.opiniones(&99, &0, &MAX_PAGINA).len(), 0);
+}
+
+#[test]
+fn un_puesto_admite_cien_opiniones_y_ni_una_mas() {
+    let c = montar();
+    let ana = persona(&c);
+    let p = abrir(&c, &ana, "Feria Pay");
+    for _ in 0..MAX_OPINIONES {
+        c.c.opinar(&persona(&c), &p, &txt(&c, "Una opinión"));
+    }
+    assert_eq!(c.c.puesto(&p).opiniones, MAX_OPINIONES);
+    assert_eq!(
+        c.c.try_opinar(&persona(&c), &p, &txt(&c, "La 101")),
+        Err(Ok(Error::PuestoLleno))
+    );
+}
+
+/// La opinión número 100 escribe lo mismo que la primera: cada una va en su
+/// propia clave y no se reescribe la lista completa.
+#[test]
+fn la_opinion_cien_cuesta_lo_mismo_que_la_primera() {
+    let c = montar();
+    let ana = persona(&c);
+    let p = abrir(&c, &ana, "Feria Pay");
+    let texto = txt(&c, &"a".repeat(MAX_TEXTO as usize));
+    c.c.opinar(&persona(&c), &p, &texto);
+    let primera = c.env.cost_estimate().resources();
+    for _ in 1..MAX_OPINIONES - 1 {
+        c.c.opinar(&persona(&c), &p, &texto);
+    }
+    c.c.opinar(&persona(&c), &p, &texto);
+    let ultima = c.env.cost_estimate().resources();
+    assert_eq!(ultima.write_entries, primera.write_entries);
+    assert!(ultima.write_bytes <= primera.write_bytes + 16);
 }
