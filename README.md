@@ -122,7 +122,7 @@ sequenceDiagram
 Contrato Soroban en `contracts/touchgrass`, desplegado en testnet.
 
 <!-- Si se vuelve a desplegar, este es el único lugar del README con el ID del contrato. -->
-**ID actual:** [`CA7QDUSVXIT5Z4X5GAYWZMBTEDUWTRMLTYFZ62BCJRCNPKCAEGCL3EPP`](https://stellar.expert/explorer/testnet/contract/CA7QDUSVXIT5Z4X5GAYWZMBTEDUWTRMLTYFZ62BCJRCNPKCAEGCL3EPP)
+**ID actual:** [`CAXPN7CO36KBHOCIBDF7IBV3UOZHIVSEXBPCIPXOUVNZ6HHTVPO22IF3`](https://stellar.expert/explorer/testnet/contract/CAXPN7CO36KBHOCIBDF7IBV3UOZHIVSEXBPCIPXOUVNZ6HHTVPO22IF3)
 
 Cada función que escribe tiene una transacción que se puede abrir en el explorador, listada en [`testnet/DESPLIEGUE.md`](testnet/DESPLIEGUE.md).
 
@@ -140,7 +140,7 @@ Cada función que escribe tiene una transacción que se puede abrir en el explor
 | `votar` | Un voto por cuenta y por feria, solo dentro del horario y solo para quien hizo check-in con el QR del evento |
 | `reputacion` | La reputación de una persona, ganada con opiniones marcadas útiles |
 
-> Las reglas de voto con check-in, `ocultar`, el tope de útiles y una clave por opinión están en el código con sus pruebas. El ID de arriba cambia cuando se vuelva a desplegar.
+> Las reglas de voto con check-in, `ocultar`, el tope de útiles y una clave por opinión están desplegadas en este contrato desde el 14 de diciembre de 2026.
 
 **Lo que ya existe y se reutiliza:** la plaza, el escenario, los personajes, las salas (`crear_sala`, `puede_entrar`), las conexiones firmadas (`proponer_conexion`) y el mural (`pintar`), con sus pruebas en CI.
 
