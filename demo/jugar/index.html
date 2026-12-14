@@ -1324,9 +1324,16 @@
 
   // ----- noche de feria: el escenario muestra los 3 proyectos de la semana; un voto por cuenta -----
   const votosDe = s => { if (NOCHE.votosRed) { const i = FERIA.finalistas.indexOf(s.id), mio = FERIA.voto === s.id && !(FERIA.votoItem && FERIA.votoItem.red === "red" && FERIA.votoItem.leido) ? 1 : 0; return Number(NOCHE.votosRed[i] || 0) + mio; } return FERIA.votos[s.id] || 0; };
+  // El contrato solo acepta el voto de quien hizo check-in con el QR del evento.
   function votar(s) {
     if (FERIA.voto != null) return;
     if (!enVivo()) { toast("La votación abre cuando se prende la plaza."); return; }
+    if (checkedIn || !RED || NOCHE.chainId == null || s.chainId == null) { emitirVoto(s); return; }
+    const falta = () => toast("Para votar, primero haz check-in con el QR del taller.");
+    RED.asistio().then(ok => { if (ok) emitirVoto(s); else falta(); }).catch(falta);
+  }
+  function emitirVoto(s) {
+    if (FERIA.voto != null) return;
     FERIA.voto = s.id; FERIA.votos[s.id] = (FERIA.votos[s.id] || 0) + 1; FERIA.votoItem = {}; guardarFeria();
     toast(`Votaste por ${s.nombre}. Un voto por cuenta.`, "social");
     firmar("Voto en la noche de feria", FERIA.votoItem, NOCHE.chainId != null && s.chainId != null ? () => RED.votar(NOCHE.chainId, s.chainId) : null)
@@ -1419,7 +1426,7 @@
         }
         Object.assign(s, { chainId: id, nombre, idea: String(p.idea != null ? p.idea : s.idea || ""), etapa: Math.min(3, Number(p.etapa != null ? p.etapa : s.etapa || 0)),
           busca: !!(p.busca_equipo != null ? p.busca_equipo : s.busca), builder: builder || s.builder });
-        try { const ops = await RED.opiniones(id); if (ops && ops.length) s.opiniones = ops.map((o, i) => ({ autor: String(o.autor || ""), texto: String(o.texto || ""), fecha: fechaRed(o.fecha), util: !!o.util, que_hice: String(o.que_hice || ""), idx: i, red: "red", mia: String(o.autor || "") === RED.direccion })); } catch (e) {}
+        try { const ops = await RED.opiniones(id); if (ops && ops.length) s.opiniones = ops.map((o, i) => ({ autor: String(o.autor || ""), texto: String(o.texto || ""), fecha: fechaRed(o.fecha), util: !!o.util, que_hice: String(o.que_hice || ""), idx: o.indice != null ? Number(o.indice) : i, red: "red", mia: String(o.autor || "") === RED.direccion })); } catch (e) {}
         try { const avs = await RED.avances(id); if (avs && avs.length) s.avances = avs.map(a => ({ nota: String(a.nota || ""), fecha: fechaRed(a.fecha), red: "red" })); } catch (e) {}
       }
       let fid = cfg.feria != null ? Number(cfg.feria) : null;

@@ -136,17 +136,31 @@
     marcarUtil: function (puesto, opinion, queHice) {
       return escribir("marcar_util", function (k) { return [A.dir(k.publicKey()), A.u32(puesto), A.u32(opinion), A.str(queHice)]; });
     },
+    /* La feria va ligada al evento demo: solo vota quien hizo check-in ahí. */
     crearFeria: function (puestos, inicio, fin) {
       return escribir("crear_feria", function (k) {
-        return [A.dir(k.publicKey()), S.xdr.ScVal.scvVec(puestos.map(A.u32)), A.u64(inicio), A.u64(fin)];
+        return [A.dir(k.publicKey()), A.u32(cfg.evento), S.xdr.ScVal.scvVec(puestos.map(A.u32)), A.u64(inicio), A.u64(fin)];
       });
+    },
+    ocultar: function (puesto, opinion) {
+      return escribir("ocultar", function (k) { return [A.dir(k.publicKey()), A.u32(puesto), A.u32(opinion)]; });
     },
     votar: function (feria, puesto) {
       return escribir("votar", function (k) { return [A.dir(k.publicKey()), A.u32(feria), A.u32(puesto)]; });
     },
     puesto: function (id) { return leer("puesto", [A.u32(id)]); },
     puestos: async function () { return Number(await leer("puestos", [])); },
-    opiniones: function (puesto) { return leer("opiniones", [A.u32(puesto)]); },
+    /* El contrato entrega las opiniones visibles por páginas de 20; aquí se juntan todas.
+       Cada una trae su `indice`, que es el que pide marcar_util. */
+    opiniones: async function (puesto) {
+      var p = await leer("puesto", [A.u32(puesto)]);
+      var total = Number((p && p.opiniones) || 0), todas = [];
+      for (var desde = 0; desde < total; desde += 20) {
+        var pagina = await leer("opiniones", [A.u32(puesto), A.u32(desde), A.u32(20)]);
+        todas = todas.concat(pagina || []);
+      }
+      return todas;
+    },
     avances: function (puesto) { return leer("avances", [A.u32(puesto)]); },
     feria: function (id) { return leer("feria", [A.u32(id)]); },
     resultados: async function (feria) { var r = await leer("resultados", [A.u32(feria)]); return (r || []).map(Number); },
