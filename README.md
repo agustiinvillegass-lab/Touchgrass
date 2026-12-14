@@ -21,7 +21,7 @@ Muestra lo que estás construyendo, recibe opiniones firmadas y llega a postular
 
 ---
 
-> **English summary.** Touchgrass is a project fair for the Stellar Chile community, set in a mobile-first pixel-art plaza. Everyone who is building something gets a booth for their idea or demo, at whatever stage it is. People walk by, try it and leave signed feedback. Once a week there is a fair night: the plaza lights up at a fixed time, three projects go on stage and everyone present votes. Every piece of feedback and every vote is signed once by a real account on a Soroban contract, so builders can't fake support, nobody can edit a vote, and anyone can verify a builder's track record without trusting Touchgrass. Everything runs on Stellar testnet.
+> **English summary.** Touchgrass is a project fair for the Stellar Chile community, set in a mobile-first pixel-art plaza. Everyone who is building something gets a booth for their idea or demo, at whatever stage it is. People walk by, try it and leave signed feedback. Once a week there is a fair night: the plaza lights up at a fixed time, three projects go on stage and everyone who checked in with the event's QR code votes. Every piece of feedback and every vote is signed once by an account on a Soroban contract, so nobody can edit a vote and anyone can audit a builder's track record without trusting Touchgrass. Fake accounts are a declared risk, not a solved one. Everything runs on Stellar testnet.
 
 ## El problema
 
@@ -108,13 +108,13 @@ sequenceDiagram
     B->>A: Muestra un avance
     A->>C: mostrar_avance
     P->>A: Prueba y deja su opinión
-    A->>C: opinar (una vez por cuenta y avance)
+    A->>C: opinar (una vez por cuenta y puesto)
     B->>A: Marca la opinión como útil y anota qué hizo
     A->>C: marcar_util → sube la reputación de P
     Note over A,C: Noche de feria
     A->>C: crear_feria (hora fija, tres proyectos)
     P->>A: Vota
-    A->>C: votar (una vez por cuenta y feria)
+    A->>C: votar (una vez por cuenta y feria, con check-in)
 ```
 
 ## El contrato
@@ -132,11 +132,15 @@ Cada función que escribe tiene una transacción que se puede abrir en el explor
 | --- | --- |
 | `abrir_puesto` | El builder abre su puesto con su idea o su demo |
 | `mostrar_avance` | Registra un avance del proyecto |
-| `opinar` | Una persona deja su opinión firmada, una vez por puesto; no en el suyo |
-| `marcar_util` | El dueño del puesto marca una opinión como útil y anota qué hizo con ella |
-| `crear_feria` | Crea una noche de feria con hora fija y tres proyectos en el escenario |
-| `votar` | Un voto por cuenta y por feria, solo dentro del horario |
+| `opinar` | Una persona deja su opinión firmada, una vez por puesto; no en el suyo. Cada opinión se guarda en su propia clave |
+| `marcar_util` | El dueño del puesto marca una opinión como útil y anota qué hizo con ella. Tope: entre un avance y el siguiente, un builder marca útil a lo más una opinión de la misma cuenta |
+| `ocultar` | El dueño del puesto, un organizador o el administrador sacan de la vista una opinión abusiva. El registro queda en la red |
+| `opiniones` / `opinion` | Opiniones visibles de un puesto, por páginas de 20, y una opinión por su número (también si está oculta) |
+| `crear_feria` | Crea una noche de feria con hora fija y tres proyectos en el escenario, ligada a un evento |
+| `votar` | Un voto por cuenta y por feria, solo dentro del horario y solo para quien hizo check-in con el QR del evento |
 | `reputacion` | La reputación de una persona, ganada con opiniones marcadas útiles |
+
+> Las reglas de voto con check-in, `ocultar`, el tope de útiles y una clave por opinión están en el código con sus pruebas. El ID de arriba cambia cuando se vuelva a desplegar.
 
 **Lo que ya existe y se reutiliza:** la plaza, el escenario, los personajes, las salas (`crear_sala`, `puede_entrar`), las conexiones firmadas (`proponer_conexion`) y el mural (`pintar`), con sus pruebas en CI.
 
@@ -183,8 +187,9 @@ stellar contract build     # compila el contrato a Wasm
 Preferimos decir lo que falta antes que prometer de más:
 
 - **Lo que se firma es público.** Las opiniones y los votos quedan en la red asociados a una cuenta. Quien abre un puesto o opina lo hace sabiendo que queda registrado.
-- **Cuentas falsas.** Crear cuentas es fácil, y hoy `votar` acepta cualquier cuenta dentro del horario. La reputación no sube por opinar, sino cuando el builder marca la opinión como útil. Lo que sigue: que solo vote quien hizo check-in con el QR de la sala, y un tope de opiniones útiles por cuenta para frenar la colusión. Todo irá en un modelo de amenazas.
-- **Costo con muchas opiniones.** Falta medir en testnet la lectura de un puesto con muchas opiniones; si pasa los límites de Soroban, se paginan.
+- **Cuentas falsas.** Crear cuentas es fácil. Dos frenos ya están en el contrato: solo vota quien hizo check-in con el QR firmado de la sala, y entre un avance y el siguiente un builder marca útil a lo más una opinión de la misma cuenta. La reputación no sube por opinar, sino cuando el builder marca la opinión como útil. Falta el tercero: que el relayer solo pague comisiones a cuentas creadas con passkey. Nada de esto prueba que cada cuenta sea una persona distinta. Todo irá en un modelo de amenazas.
+- **Opiniones ocultas.** Ocultar no borra: el texto sigue en la red y cualquiera puede leerlo con `opinion`. El dueño de un puesto podría ocultar una crítica legítima; por eso el contrato lleva la cuenta pública de cuántas ocultó cada puesto.
+- **Costo con muchas opiniones.** Cada opinión va en su propia clave y se leen por páginas de 20, así que dejar la número 100 escribe lo mismo que dejar la primera (hay una prueba que lo comprueba). Falta el informe con el costo medido en testnet.
 - **Multijugador.** En la demo pública cada persona ve personajes de ejemplo. Ver moverse a otras personas en tiempo real requiere un servidor de presencia, fuera del alcance actual.
 - **Juegos de la plaza.** Viven en el navegador de cada persona; no se comparten ni van a la red.
 - **Solo testnet.** No hay despliegue en mainnet, tokens ni premios con valor económico. Ganar una votación no entrega nada y la reputación no se puede transferir.
