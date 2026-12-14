@@ -81,7 +81,11 @@ llamar opinar_2 carla opinar --persona "$(dir carla)" --puesto "$P_ANA" --texto 
 llamar opinar_3 ana opinar --persona "$(dir ana)" --puesto "$P_BETO" --texto "Las juntas no tienen wallet: partan con un tesorero que firma y el resto solo mira."
 llamar opinar_4 diego opinar --persona "$(dir diego)" --puesto "$P_CARLA" --texto "Hablen con casas de cambio de Arica, ahí está el flujo real de remesas."
 llamar marcar_util ana marcar_util --builder "$(dir ana)" --puesto "$P_ANA" --opinion 0 --que_hice "Agregué cola offline: el cobro se firma en el celular y se envía cuando vuelve la señal."
-llamar crear_feria organizador crear_feria --organizador "$(dir organizador)" \
+# Una opinión de prueba que la dueña del puesto saca de la vista: el registro queda.
+llamar opinar_5 beto opinar --persona "$(dir beto)" --puesto "$P_CARLA" --texto "Opinión de prueba para mostrar cómo se oculta un texto abusivo."
+llamar ocultar carla ocultar --quien "$(dir carla)" --puesto "$P_CARLA" --opinion 1
+# La feria va ligada al evento demo: solo vota quien hizo check-in con el QR.
+llamar crear_feria organizador crear_feria --organizador "$(dir organizador)" --evento "$EVENTO" \
   --puestos "[$P_ANA,$P_BETO,$P_CARLA]" --inicio $((AHORA - 300)) --fin $((AHORA + 90 * 86400))
 FERIA=$(tr -d '"' < /tmp/out)
 llamar votar diego votar --persona "$(dir diego)" --feria "$FERIA" --puesto "$P_ANA"
