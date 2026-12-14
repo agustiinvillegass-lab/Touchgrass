@@ -1278,7 +1278,9 @@
     toast("Opinión enviada. Si al builder le sirve, sube tu reputación.", "social");
     firmar("Opinión en " + s.nombre, o, s.chainId != null ? () => RED.opinar(s.chainId, texto) : null)
       .then(() => { if (!o.autor && RED && RED.direccion) { o.autor = RED.direccion; guardarFeria(); refrescarFeria(); } });
-    if (s.ejemplo && !s.mio) setTimeout(() => { // el builder de ejemplo responde (simulado en este navegador)
+    // Solo en puestos que no están en el contrato: ahí el builder de ejemplo responde, simulado en este navegador.
+    // En un puesto del contrato no se simula nada: "útil" solo aparece si el builder lo firmó.
+    if (s.ejemplo && !s.mio && s.chainId == null) setTimeout(() => {
       if (o.util) return; o.util = true; o.que_hice = RESPUESTAS[(s.id + s.opiniones.length) % RESPUESTAS.length]; o.marca = { ejemplo: true };
       subirUtil(s, o);
     }, 6000);
@@ -1329,7 +1331,7 @@
     if (FERIA.voto != null) return;
     if (!enVivo()) { toast("La votación abre cuando se prende la plaza."); return; }
     if (checkedIn || !RED || NOCHE.chainId == null || s.chainId == null) { emitirVoto(s); return; }
-    const falta = () => toast("Para votar, primero haz check-in con el QR del taller.");
+    const falta = () => toast("Para votar, primero haz check-in con el QR del evento.");
     RED.asistio().then(ok => { if (ok) emitirVoto(s); else falta(); }).catch(falta);
   }
   function emitirVoto(s) {
@@ -1340,6 +1342,7 @@
       .then(h => { if (h && NOCHE.chainId != null) RED.resultados(NOCHE.chainId).then(r => { NOCHE.votosRed = r; FERIA.votoItem.leido = true; guardarFeria(); refrescarFeria(); }).catch(() => {}); });
     refrescarFeria();
   }
+  const nVotos = n => n + (n === 1 ? " voto" : " votos");
   function bloqueNoche(c) {
     const vivo = enVivo(), box = el("div", null, "ev noche");
     const head = el("div", null, "ev-head"); head.append(el("span", "Noche de feria", "ev-name"), el("span", vivo ? "En vivo" : "Próxima", "etq" + (vivo ? " etq--vivo" : " etq--proximo")));
@@ -1347,9 +1350,9 @@
     const fin = FERIA.finalistas.map(puestoPorId).filter(Boolean), total = fin.reduce((a, s) => a + votosDe(s), 0) || 1;
     fin.forEach((s, i) => {
       const g = el("div", null, "goal"), m = el("div", null, "medida");
-      m.append(el("span", (i + 1) + ". " + s.nombre + (FERIA.voto === s.id ? " · tu voto" : "")), el("b", votosDe(s) + " votos"));
+      m.append(el("span", (i + 1) + ". " + s.nombre + (FERIA.voto === s.id ? " · tu voto" : "")), el("b", nVotos(votosDe(s))));
       const bar = el("div", null, "barra" + (FERIA.voto === s.id ? " barra--social" : "")); bar.style.setProperty("--p", votosDe(s) / total); bar.append(el("i"));
-      bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${s.nombre}: ${votosDe(s)} votos`);
+      bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `${s.nombre}: ${nVotos(votosDe(s))}`);
       g.append(m, bar);
       const fila = el("div", null, "row");
       if (FERIA.voto == null) { const b = boton("Votar", "btn--social", () => votar(s)); b.disabled = !vivo; fila.append(b); }
@@ -1358,6 +1361,8 @@
     });
     if (FERIA.voto != null) { const p = el("p", "Ya votaste: un voto por cuenta. ", "muted"); p.append(sello(FERIA.votoItem)); box.append(p); }
     else if (!vivo) box.append(el("p", "La votación abre cuando se prende la plaza.", "muted"));
+    // Sin check-in el contrato rechaza el voto: el botón queda junto a la votación.
+    if (FERIA.voto == null && !checkedIn) box.append(boton("Check-in del evento (QR)", "btn--fantasma", () => { if (!signedIn) openSignIn("Para hacer check-in primero crea tu cuenta."); else openDoor(ZONES[0]); }));
     if (!vivo) box.append(boton("Prender la plaza ahora (demo)", "btn--fantasma", () => { FERIA.forzada = true; guardarFeria(); tickFeria(); toast("La plaza se prendió: 3 proyectos en el escenario. Vota una vez.", "social"); refrescarFeria(); }));
     else if (FERIA.forzada) box.append(boton("Volver al horario real", "btn--fantasma", () => { FERIA.forzada = false; guardarFeria(); tickFeria(); refrescarFeria(); }));
     box.append(el("p", `Una vez a la semana, los jueves de ${NOCHE.desde}:00 a ${NOCHE.hasta}:00, la plaza se prende: 3 proyectos suben al escenario a mostrar su avance y cada cuenta vota una vez.`, "muted"));
@@ -1370,7 +1375,6 @@
       c.append(el("h3", "Escenario"));
       bloqueNoche(c);
       const row = el("div", null, "row");
-      row.append(boton("Check-in del evento (QR)", "btn--fantasma", () => { if (!signedIn) openSignIn("Para hacer check-in primero crea tu cuenta."); else openDoor(ZONES[0]); }));
       row.append(boton("Cerrar", "btn--fantasma", () => $("card").hidden = true));
       c.append(row);
     });
