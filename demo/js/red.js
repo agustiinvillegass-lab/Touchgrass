@@ -1,9 +1,13 @@
 /* Conexión de la demo con el contrato Touchgrass en Stellar testnet.
    Lee demo/testnet.json (lo escribe el workflow "Desplegar en testnet") y expone
    window.TOUCHGRASS_RED con lecturas (simuladas en el RPC, sin costo) y escrituras
-   (transacciones reales en testnet, firmadas con una cuenta de prueba que vive
-   en este navegador y se financia con Friendbot).
-   La entrada con passkey + relayer reemplaza a la cuenta de prueba en el entregable 2. */
+   (transacciones reales en testnet).
+   Hay dos formas de firmar:
+   - Passkey: un smart account cuya llave es la huella del celular (js/passkey.js).
+     Las comisiones las paga el relayer a través de /api/send.
+   - Cuenta de prueba: una llave que vive en este navegador y se financia con
+     Friendbot. Queda como respaldo donde no hay passkeys o si el relayer falla,
+     y la demo siempre dice cuál de las dos se está usando. */
 (function () {
   "use strict";
   var S = window.StellarSdk;
@@ -11,7 +15,10 @@
   var URL_CFG = new URL("../testnet.json", base).href;
   var CLAVE = "touchgrass-testnet-cuenta";
 
+  var PK = window.TOUCHGRASS_PASSKEY || null;
   var cfg = null, server = null, kp = null, enCurso = Promise.resolve();
+  /* Dirección del smart account (C…) cuando se entró con passkey. */
+  var cuentaPasskey = null;
 
   function hex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
   var A = {
@@ -30,6 +37,7 @@
     cfg = await r.json();
     server = new S.rpc.Server(cfg.rpc);
     try { var s = localStorage.getItem(CLAVE); if (s) kp = S.Keypair.fromSecret(s); } catch (e) {}
+    if (PK) { try { PK.iniciar(cfg); cuentaPasskey = await PK.restaurar(); } catch (e) {} }
     return cfg;
   })();
 
@@ -60,6 +68,12 @@
   // Las escrituras van en fila: cada una usa el número de secuencia de la anterior.
   function escribir(fn, args) {
     var p = enCurso.then(async function () {
+      await listo;
+      if (cuentaPasskey) {
+        // Con passkey: la persona firma con su huella y el relayer paga la comisión.
+        var yo = cuentaPasskey, vals = await args({ publicKey: function () { return yo; } });
+        return PK.enviar(fn, vals.map(function (v) { return v.toXDR("base64"); }));
+      }
       var k = await cuenta();
       var argumentos = await args(k);
       var t = await server.prepareTransaction(tx(await server.getAccount(k.publicKey()), fn, argumentos));
@@ -92,19 +106,36 @@
     return { ventana: ventana, firma: new Uint8Array(puerta.sign(m)) };
   }
 
+  /* La cuenta con la que se firma: el smart account si hay passkey, si no la de prueba. */
+  function yo() { return cuentaPasskey || (kp ? kp.publicKey() : null); }
+
   window.TOUCHGRASS_RED = {
     listo: listo,
     get cfg() { return cfg; },
-    get direccion() { return kp ? kp.publicKey() : null; },
+    /* "passkey" o "prueba": con qué se está firmando. */
+    get modo() { return cuentaPasskey ? "passkey" : "prueba"; },
+    get hayPasskeys() { return !!(PK && PK.hayPasskeys()); },
+    get direccion() { return yo(); },
+    /* Crea el passkey y despliega el smart account por el relayer. */
+    crearConHuella: async function (nombre) {
+      await listo;
+      var r = await PK.crear(nombre); cuentaPasskey = r.direccion; return r;
+    },
+    /* Entra a un smart account que ya existe con un passkey de este celular. */
+    entrarConHuella: async function () {
+      await listo;
+      var r = await PK.entrar(); cuentaPasskey = r.direccion; return r;
+    },
+    canceloHuella: function (e) { return !!(PK && PK.cancelo(e)); },
     enlaceTx: function (h) { return cfg.explorador + "/tx/" + h; },
     enlaceContrato: function () { return cfg.explorador + "/contract/" + cfg.contrato; },
-    enlaceCuenta: function () { return kp ? cfg.explorador + "/account/" + kp.publicKey() : null; },
+    enlaceCuenta: function () { var d = yo(); return d ? cfg.explorador + (d[0] === "C" ? "/contract/" : "/account/") + d : null; },
     cuenta: cuenta,
     contar: function () { return leer("contar", [A.u32(cfg.evento)]); },
     juntos: function () { return leer("juntos_ahora", [A.u32(cfg.evento)]); },
-    nivel: async function () { if (!kp) return 0; return Number(await leer("nivel", [A.dir(kp.publicKey())])); },
-    progreso: async function () { if (!kp) return null; return leer("progreso", [A.dir(kp.publicKey())]); },
-    asistio: async function () { if (!kp) return false; return leer("asistio", [A.dir(kp.publicKey()), A.u32(cfg.evento)]); },
+    nivel: async function () { if (!yo()) return 0; return Number(await leer("nivel", [A.dir(yo())])); },
+    progreso: async function () { if (!yo()) return null; return leer("progreso", [A.dir(yo())]); },
+    asistio: async function () { if (!yo()) return false; return leer("asistio", [A.dir(yo()), A.u32(cfg.evento)]); },
     checkIn: function (visible) {
       return escribir("check_in", async function (k) {
         var f = await firmaPuerta(cfg.evento);
@@ -165,7 +196,7 @@
     feria: function (id) { return leer("feria", [A.u32(id)]); },
     resultados: async function (feria) { var r = await leer("resultados", [A.u32(feria)]); return (r || []).map(Number); },
     reputacion: async function (persona) {
-      var g = persona || (kp && kp.publicKey());
+      var g = persona || yo();
       if (!g) return 0;
       return Number(await leer("reputacion", [A.dir(g)]));
     },

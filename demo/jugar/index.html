@@ -63,7 +63,7 @@
     </div>
     <div class="pane" id="p-perfil" role="tabpanel" aria-labelledby="t-perfil" hidden></div>
     <div class="pane" id="p-log" role="tabpanel" aria-labelledby="t-log" hidden>
-      <p class="muted">Funciona sobre la red Stellar (testnet). Abrir un puesto, mostrar un avance, opinar, marcar una opinión como útil y votar en la noche de feria se firman como transacciones que puedes abrir en el explorador (también las conexiones y el mural). Si el contrato desplegado todavía no tiene una función, la demo sigue en modo local y lo dice. Tu cuenta de prueba vive en este navegador.</p>
+      <p class="muted">Funciona sobre la red Stellar (testnet). Abrir un puesto, mostrar un avance, opinar, marcar una opinión como útil y votar en la noche de feria se firman como transacciones que puedes abrir en el explorador (también las conexiones y el mural). Si el contrato desplegado todavía no tiene una función, la demo sigue en modo local y lo dice. Entras con la huella o la cara de tu celular (passkey) y la comisión de cada transacción la paga Touchgrass. Si tu navegador no tiene passkeys, la demo usa una cuenta de prueba que vive en este navegador y lo dice.</p>
       <div class="red-estado" id="red-estado" aria-live="polite">Conectando con testnet…</div>
       <div class="log" id="log"></div>
     </div>
@@ -82,6 +82,7 @@
 <script src="../js/movimiento.js"></script>
 <script src="sprites.js"></script>
 <script src="../js/stellar-sdk-17.5.0.min.js"></script>
+<script src="../js/passkey.js"></script>
 <script src="../js/red.js"></script>
 <script>
 (() => {
@@ -369,7 +370,7 @@
       box.append(c, el("p", `Evento demo: ${vis} visibles y ${priv} en privado ahora, leído del contrato.`));
       if (RED.direccion) {
         const nv = await RED.nivel().catch(() => null);
-        const a = el("a", "Tu cuenta de prueba " + RED.direccion.slice(0, 6) + "…"); a.href = RED.enlaceCuenta(); a.target = "_blank"; a.rel = "noopener";
+        const a = el("a", (RED.modo === "passkey" ? "Tu cuenta con passkey " : "Tu cuenta de prueba ") + RED.direccion.slice(0, 6) + "…"); a.href = RED.enlaceCuenta(); a.target = "_blank"; a.rel = "noopener";
         box.append(a, document.createTextNode(nv == null ? "" : " · tu nivel en el contrato: " + LEVELS[nv]));
       }
     } catch (e) { box.textContent = "Testnet: " + (e?.message || e); }
@@ -1050,7 +1051,7 @@
     "GCWAAXDWDK2J5YPW7VE5HW6MYCKSTDCZRUV7RYZFZX6C5KAU6RYR27GL",
   ];
   const STALL_COLORS = [K.calido1, K.pasto3, K.coral, K.piedra4, K.calido2, K.zMural, K.zSala];
-  const abrev = g => g && g[0] === "G" && g.length > 20 ? "G…" + g.slice(-4) : "tu cuenta (local)";
+  const abrev = g => g && (g[0] === "G" || g[0] === "C") && g.length > 20 ? g[0] + "…" + g.slice(-4) : "tu cuenta (local)";
   const fechaCorta = ms => new Date(ms).toLocaleDateString("es-CL", { day: "numeric", month: "short" });
   const txUrl = h => (RED && RED.cfg ? RED.cfg.explorador : "https://stellar.expert/explorer/testnet") + "/tx/" + h;
   function semilla() {
@@ -1560,15 +1561,56 @@
       c.append(el("p", "Esto no queda grabado para siempre: lo puedes cambiar o borrar cuando quieras.", "muted"));
       const row = el("div", null, "row");
       const b = el("button", signedIn ? "Guardar" : "Crear con mi huella", "btn btn--principal"); b.type = "button";
-      b.onclick = () => {
-        if (!signedIn) log("Creaste tu cuenta con tu huella, sin costo para ti");
+      b.onclick = async () => {
+        if (!signedIn) { b.disabled = true; const ok = await crearCuenta(b); b.disabled = false; if (!ok) { b.textContent = "Crear con mi huella"; return; } }
         signedIn = true; me.profile = { trabajo: inp.value.trim().slice(0, 80), busco, ofrezco }; saveProfile();
         $("passport").textContent = "Mi perfil"; $("passport").classList.remove("btn--principal"); $("card").hidden = true; toast("Listo. Camina al Escenario para hacer check-in."); sendPresence(); renderPanels();
         const z = zoneAt(Math.round(me.x), Math.round(me.y)); if (z?.id === "taller") openDoor(z);
       };
       const x = el("button", "Cerrar", "btn btn--fantasma"); x.type = "button"; x.onclick = () => $("card").hidden = true;
-      row.append(b, x); c.append(row);
+      row.append(b);
+      if (!signedIn && RED && RED.hayPasskeys) {
+        const ya = el("button", "Ya tengo cuenta", "btn btn--fantasma"); ya.type = "button";
+        ya.onclick = async () => {
+          ya.disabled = true; ya.textContent = "Esperando tu huella…";
+          try {
+            await RED.entrarConHuella();
+            logCuenta("Entraste con tu huella a tu cuenta ");
+            b.onclick();
+          } catch (e) {
+            ya.disabled = false; ya.textContent = "Ya tengo cuenta";
+            if (!RED.canceloHuella(e)) toast("No encontramos una cuenta para ese passkey. Si es tu primera vez, créala.");
+          }
+        };
+        row.append(ya);
+      }
+      row.append(x); c.append(row);
     });
+  }
+  // Deja en el registro la cuenta con passkey, con su enlace al explorador.
+  function logCuenta(texto) {
+    const d = log(texto); const a = el("a", abrev(RED.direccion)); a.href = RED.enlaceCuenta(); a.target = "_blank"; a.rel = "noopener"; d.append(a);
+    estadoRed();
+  }
+  // Crea la cuenta de la persona. Con passkeys: un smart account cuya llave es la huella, desplegado por el relayer.
+  // Sin passkeys, o si el relayer falla: cuenta de prueba de este navegador, y se dice. Devuelve false si canceló la huella.
+  async function crearCuenta(b) {
+    if (RED && RED.modo === "passkey") return true; // ya había una sesión con passkey en este navegador
+    if (RED && RED.hayPasskeys) {
+      b.textContent = "Esperando tu huella…";
+      try {
+        await RED.crearConHuella("Cuenta Touchgrass");
+        logCuenta("Creaste tu cuenta con tu huella, sin costo para ti: ");
+        return true;
+      } catch (e) {
+        if (RED.canceloHuella(e)) { toast("Cancelaste la huella. Puedes intentarlo de nuevo."); return false; }
+        log("No se pudo crear la cuenta con passkey (" + (e?.message || e) + "). Sigues con una cuenta de prueba de este navegador.");
+        toast("No se pudo crear la cuenta con passkey. Sigues con una cuenta de prueba.");
+        return true;
+      }
+    }
+    log("Este navegador no tiene passkeys: usas una cuenta de prueba que vive en este navegador.");
+    return true;
   }
   // ---------- mi personaje (piezas combinables) ----------
   function lookCanvas(l, view, flip) { // un cuadro "quieto" a escala 1:1 del dibujo (32x64)
