@@ -207,8 +207,5 @@ Preferimos decir lo que falta antes que prometer de más:
 
 Son cosas distintas: Stellar Passport, de Tellus, registra que asististe a un evento; Touchgrass registra qué mostraste y qué te dijeron. Touchgrass no depende de Passport ni se integra con él.
 
-## Créditos
-
-Nació de una idea del Chapter de Stellar Chile: un juego social de salas para la comunidad. Convertir esa plaza en una feria de proyectos con opiniones verificadas en la red es el aporte de este proyecto.
 
 Construido en Chile para la comunidad de Stellar 🇨🇱
