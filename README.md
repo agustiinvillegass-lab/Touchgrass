@@ -85,7 +85,7 @@ Todo sale del contrato o del explorador de testnet:
 
 **https://touchgrass-chile.vercel.app** es la portada; la plaza jugable está en **https://touchgrass-chile.vercel.app/jugar/**. Pensada primero para celular. Se publica en Vercel con cada push a `main` y cada pull request recibe su propio link de prueba.
 
-En la plaza, las acciones conectadas mandan **transacciones reales a Stellar testnet** y el panel *En la red* muestra el enlace de cada una en el explorador. La cuenta es de prueba: se crea en el navegador y la financia Friendbot. Los puestos y la noche de feria ya están en la demo y leen del contrato.
+En la plaza, las acciones conectadas mandan **transacciones reales a Stellar testnet** y el panel *En la red* muestra el enlace de cada una en el explorador. Entras con la huella o la cara de tu celular (passkey): eso crea un smart account en testnet y la comisión de cada transacción la paga el relayer. Donde no hay passkeys, la demo usa una cuenta de prueba que se crea en el navegador y la financia Friendbot, y lo dice. Los puestos y la noche de feria ya están en la demo y leen del contrato.
 
 | | Celular | Computador |
 | --- | --- | --- |
@@ -149,7 +149,9 @@ Cada función que escribe tiene una transacción que se puede abrir en el explor
 | Carpeta | Contenido |
 | --- | --- |
 | `contracts/touchgrass` | Contrato Soroban y sus pruebas |
-| `demo/` | Portada (`index.html`), juego (`jugar/`), sistema de marca (`marca/`) y conexión a testnet (`js/red.js`) |
+| `demo/` | Portada (`index.html`), juego (`jugar/`), sistema de marca (`marca/`), conexión a testnet (`js/red.js`) y entrada con passkey ya empaquetada (`js/passkey.js`) |
+| `web/` | Fuente de la entrada con passkey (`passkey.src.js`) y pruebas del filtro del relayer |
+| `api/` | `send.js`: función de Vercel que reenvía las transacciones al relayer con la clave guardada en el servidor |
 | `testnet/` | Script de despliegue y [`DESPLIEGUE.md`](testnet/DESPLIEGUE.md), con el ID del contrato y un hash por función |
 | `assets/` | Arte: personajes pixel art por piezas, láminas y referencias |
 | `.github/workflows/` | `ci.yml` (pruebas y compilación) y `testnet.yml` (despliegue en testnet) |
@@ -167,6 +169,10 @@ stellar contract build     # compila el contrato a Wasm
 
 **Despliegue en testnet:** `.github/workflows/testnet.yml` compila, despliega y ejecuta una transacción por función. Se vuelve a correr con cada cambio del contrato, o desde *Actions → Desplegar en testnet → Run workflow* (por ejemplo, después de un reinicio de testnet). Después de un nuevo despliegue, actualiza el ID en la sección [El contrato](#el-contrato).
 
+**Entrada con passkey:** la fuente está en `web/passkey.src.js` y usa [Smart Account Kit](https://github.com/stellar/smart-account-kit). Después de cambiarla, corre `npm install` y `npm run build` dentro de `web/` para regenerar `demo/js/passkey.js`, que va en el repo. `npm test` prueba el filtro de `api/send.js`.
+
+**Relayer:** `api/send.js` necesita la variable `RELAYER_API_KEY` en Vercel (se genera en https://channels.openzeppelin.com/testnet/gen). Sin ella responde 503 y la demo sigue con la cuenta de prueba.
+
 **Sprites:** `demo/sprites.js` lleva embebidas las piezas de `assets/personajes/piezas` y `assets/personajes/senales`. Si cambian las piezas, hay que regenerarlo.
 
 ## Estado del proyecto
@@ -178,7 +184,7 @@ stellar contract build     # compila el contrato a Wasm
 | Demo conectada a testnet | ✅ Listo, con cuenta de prueba |
 | Puestos, opiniones, marcar útil, noche de feria y votación en el contrato | ✅ Listo, desplegado en testnet |
 | Puestos y noche de feria en la demo | ✅ Listo, conectado a testnet |
-| Entrada con passkey y comisiones pagadas por el relayer | 📋 Planificado |
+| Entrada con passkey y comisiones pagadas por el relayer | ✅ Listo en testnet |
 | Historial público del builder y página de métricas | 📋 Planificado |
 | Primera noche de feria en un evento de Stellar Chile | 📋 Planificado |
 
@@ -187,8 +193,10 @@ stellar contract build     # compila el contrato a Wasm
 Preferimos decir lo que falta antes que prometer de más:
 
 - **Lo que se firma es público.** Las opiniones y los votos quedan en la red asociados a una cuenta. Quien abre un puesto o opina lo hace sabiendo que queda registrado.
-- **Cuentas falsas.** Crear cuentas es fácil. Dos frenos ya están en el contrato: solo vota quien hizo check-in con el QR firmado de la sala, y entre un avance y el siguiente un builder marca útil a lo más una opinión de la misma cuenta. La reputación no sube por opinar, sino cuando el builder marca la opinión como útil. Falta el tercero: que el relayer solo pague comisiones a cuentas creadas con passkey. Nada de esto prueba que cada cuenta sea una persona distinta. Todo irá en un modelo de amenazas.
+- **Cuentas falsas.** Crear cuentas es fácil. Dos frenos ya están en el contrato: solo vota quien hizo check-in con el QR firmado de la sala, y entre un avance y el siguiente un builder marca útil a lo más una opinión de la misma cuenta. La reputación no sube por opinar, sino cuando el builder marca la opinión como útil. El tercero está en el relayer: solo paga llamadas al contrato Touchgrass autorizadas por un smart account y la creación de esa cuenta, con tope diario por IP y por cuenta. Sus límites: acepta cualquier dirección de contrato como smart account, no distingue dispositivos (usa la IP) y los contadores viven en la memoria de la función, así que se reinician cuando Vercel la recicla. Nada de esto prueba que cada cuenta sea una persona distinta. Todo irá en un modelo de amenazas.
 - **Opiniones ocultas.** Ocultar no borra: el texto sigue en la red y cualquiera puede leerlo con `opinion`. El dueño de un puesto podría ocultar una crítica legítima; por eso el contrato lleva la cuenta pública de cuántas ocultó cada puesto.
+- **Passkeys y dominio.** Un passkey queda atado al dominio donde se creó. Si la demo cambia de dominio, las cuentas siguen en la red pero ese passkey ya no las abre desde el dominio nuevo.
+- **Smart Account Kit no está auditado.** El contrato de cuenta de OpenZeppelin sí; el SDK que lo usa declara que no tiene auditoría independiente. Es otra razón para quedarse en testnet.
 - **Costo con muchas opiniones.** Cada opinión va en su propia clave y se leen por páginas de 20, así que dejar la número 100 escribe lo mismo que dejar la primera (hay una prueba que lo comprueba). Falta el informe con el costo medido en testnet.
 - **Multijugador.** En la demo pública cada persona ve personajes de ejemplo. Ver moverse a otras personas en tiempo real requiere un servidor de presencia, fuera del alcance actual.
 - **Juegos de la plaza.** Viven en el navegador de cada persona; no se comparten ni van a la red.
