@@ -1,10 +1,11 @@
 {
   "name": "touchgrass-web",
   "private": true,
-  "description": "Empaqueta la entrada con passkey de la demo (demo/js/passkey.js).",
+  "description": "Empaqueta la entrada con passkey de la demo (demo/js/passkey.js) y mide costos en testnet.",
   "scripts": {
     "build": "esbuild passkey.src.js --bundle --format=iife --platform=browser --target=es2020 --minify --legal-comments=eof --define:global=globalThis --outfile=../demo/js/passkey.js",
-    "test": "node prueba-send.mjs"
+    "test": "node prueba-send.mjs",
+    "costos": "node medir-costos.mjs"
   },
   "dependencies": {
     "smart-account-kit": "0.11.1"

@@ -152,7 +152,7 @@ Cada función que escribe tiene una transacción que se puede abrir en el explor
 | `demo/` | Portada (`index.html`), juego (`jugar/`), sistema de marca (`marca/`), conexión a testnet (`js/red.js`) y entrada con passkey ya empaquetada (`js/passkey.js`) |
 | `web/` | Fuente de la entrada con passkey (`passkey.src.js`) y pruebas del filtro del relayer |
 | `api/` | `send.js`: función de Vercel que reenvía las transacciones al relayer con la clave guardada en el servidor |
-| `testnet/` | Script de despliegue y [`DESPLIEGUE.md`](testnet/DESPLIEGUE.md), con el ID del contrato y un hash por función |
+| `testnet/` | Script de despliegue y [`DESPLIEGUE.md`](testnet/DESPLIEGUE.md), con el ID del contrato y un hash por función. [`COSTOS.md`](testnet/COSTOS.md): informe de costos de un puesto con 100 opiniones |
 | `assets/` | Arte: personajes pixel art por piezas, láminas y referencias |
 | `.github/workflows/` | `ci.yml` (pruebas y compilación) y `testnet.yml` (despliegue en testnet) |
 
@@ -197,7 +197,7 @@ Preferimos decir lo que falta antes que prometer de más:
 - **Opiniones ocultas.** Ocultar no borra: el texto sigue en la red y cualquiera puede leerlo con `opinion`. El dueño de un puesto podría ocultar una crítica legítima; por eso el contrato lleva la cuenta pública de cuántas ocultó cada puesto.
 - **Passkeys y dominio.** Un passkey queda atado al dominio donde se creó. Si la demo cambia de dominio, las cuentas siguen en la red pero ese passkey ya no las abre desde el dominio nuevo.
 - **Smart Account Kit no está auditado.** El contrato de cuenta de OpenZeppelin sí; el SDK que lo usa declara que no tiene auditoría independiente. Es otra razón para quedarse en testnet.
-- **Costo con muchas opiniones.** Cada opinión va en su propia clave y se leen por páginas de 20, así que dejar la número 100 escribe lo mismo que dejar la primera (hay una prueba que lo comprueba). Falta el informe con el costo medido en testnet.
+- **Costo con muchas opiniones.** Cada opinión va en su propia clave y se leen por páginas de 20, así que dejar la número 100 escribe lo mismo que dejar la primera (hay una prueba que lo comprueba). Medido en testnet: llenar un puesto con 100 opiniones costó 71,66 XLM de prueba, casi todo arriendo de almacenamiento, y la opinión 99 costó lo mismo que la primera. Con las tarifas de mainnet de hoy estimamos unos 12 XLM. El detalle está en [`testnet/COSTOS.md`](testnet/COSTOS.md).
 - **Multijugador.** En la demo pública cada persona ve personajes de ejemplo. Ver moverse a otras personas en tiempo real requiere un servidor de presencia, fuera del alcance actual.
 - **Juegos de la plaza.** Viven en el navegador de cada persona; no se comparten ni van a la red.
 - **Solo testnet.** No hay despliegue en mainnet, tokens ni premios con valor económico. Ganar una votación no entrega nada y la reputación no se puede transferir.
