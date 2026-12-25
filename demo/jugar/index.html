@@ -321,6 +321,30 @@
     key: "bot" + i, name: n, color: BOT_COLORS[i], x: 12 + (i * 5) % 9, y: 11 + (i * 3) % 9, path: [], say: "", sayAt: 0,
     bot: true, visible: i !== 5 && i !== 7, next: performance.now() + 800 + i * 700, accepts: true, profile: BOT_PROFILES[i], look: cleanLook(LOOKS[n]),
   }));
+  // Vista simple: en vez de doce personas de ejemplo paseando, cuatro guías quietos que explican la plaza.
+  const GUIAS = [
+    { name: "Camila", x: 18, y: 18, saludo: "¡Hola! ¿Primera vez?",
+      texto: "Esta es la feria de proyectos de Stellar Chile. Gente de la comunidad muestra lo que está construyendo y tú les dejas tu opinión.",
+      paso: "Parte por crear tu cuenta con la huella: es el botón amarillo de arriba. No necesitas wallet ni plata.",
+      boton: "Entrar con mi huella", accion: () => $("passport").click() },
+    { name: "Diego", x: 19, y: 5, saludo: "Los proyectos están por aquí",
+      texto: "Cada puesto es el proyecto de alguien. Entra, pruébalo y dile qué mejorarías. Tu opinión queda firmada con tu huella.",
+      paso: "Si al builder le sirve, la marca como útil y eso suma a tu reputación.",
+      boton: "Ver los proyectos", accion: () => openSheet("feria") },
+    { name: "Valentina", x: 9, y: 6, saludo: "Aquí es la noche de feria",
+      texto: "En la noche de feria suben tres proyectos al escenario y la gente vota por su favorito.",
+      paso: "Vota quien está en la sala: se hace check-in con el QR del evento. Un voto por persona.",
+      boton: "Ver la votación", accion: () => openSheet("feria") },
+    { name: "Matías", x: 16, y: 22, saludo: "¿Estás construyendo algo?",
+      texto: "Si tienes un proyecto, aunque sea una idea, abre tu puesto. Muestras tus avances y recibes opiniones de gente real.",
+      paso: "Todo queda en un historial público que puedes mostrar cuando postules a un fondo.",
+      boton: "Abrir mi puesto", accion: () => openSheet("feria") },
+  ];
+  if (SIMPLE) {
+    bots.length = 0;
+    GUIAS.forEach((g, i) => bots.push({ key: "guia" + i, name: g.name, color: BOT_COLORS[i], x: g.x, y: g.y, path: [], say: "", sayAt: 0, bot: true, guia: g,
+      visible: true, next: 0, accepts: false, profile: { trabajo: "Guía de la plaza", busco: [], ofrezco: [] }, look: cleanLook(LOOKS[g.name]) }));
+  }
   let peers = []; // real people from the room
   const names = new Map(); // by -> name
   let myPeer = null, room = null, user = null;
@@ -501,8 +525,8 @@
       ctx.fillStyle = K.tinta; ctx.beginPath(); ctx.arc(cx, cy - 36, 8, Math.PI, 0); ctx.fill();
     }
     // En la vista simple solo llevan nombre quienes están cerca de ti.
-    if (SIMPLE && !a.isMe && Math.hypot(a.x - me.x, a.y - me.y) > 3.5) { a._sx = cx; a._sy = cy; return; }
-    const label = a.isMe ? "Tú" : hidden ? "En privado" : a.name + (a.bot ? " · ejemplo" : "");
+    if (SIMPLE && !a.isMe && !a.guia && Math.hypot(a.x - me.x, a.y - me.y) > 3.5) { a._sx = cx; a._sy = cy; return; }
+    const label = a.isMe ? "Tú" : hidden ? "En privado" : a.name + (a.guia ? " · guía" : a.bot ? " · ejemplo" : "");
     const ly = head - 11 / Z;
     const w = pill(label, cx, ly, a.isMe ? K.texto : K.fondo, a.isMe ? K.tinta : hidden ? K.texto2 : K.texto);
     // Señales de la lámina: "conectado contigo" (coral) y "eligió no ser visible". Misma escala que el personaje.
@@ -892,6 +916,10 @@
     return false;
   }
   function botThink(b, t) {
+    if (b.guia) { // los guías no pasean: saludan cuando te acercas
+      if (t > b.next && Math.hypot(b.x - me.x, b.y - me.y) < 5) { b.say = b.guia.saludo; b.sayAt = t; b.next = t + 14000; }
+      return;
+    }
     if (t < b.next || b.path.length) return;
     b.next = t + 2500 + Math.random() * 4500;
     const pick = Math.random(), rnd = n => Math.floor(Math.random() * n);
@@ -1464,6 +1492,14 @@
   function buildSceneSiListo() { try { buildScene(); } catch (e) {} }
 
   function openPerson(a) {
+    if (a.guia) return card(c => {
+      const h = el("h3", a.name); h.append(el("span", "guía", "etq etq--demo"));
+      const row = el("div", null, "row");
+      const b = el("button", a.guia.boton, "btn btn--principal"); b.type = "button"; b.onclick = () => { $("card").hidden = true; a.guia.accion(); };
+      const x = el("button", "Cerrar", "btn btn--fantasma"); x.type = "button"; x.onclick = () => $("card").hidden = true;
+      row.append(b, x);
+      c.append(h, el("p", a.guia.texto), el("p", a.guia.paso), row);
+    });
     if (a.visible === false) return card(c => {
       const x = el("button", "Cerrar", "btn btn--fantasma"); x.type = "button"; x.onclick = () => $("card").hidden = true;
       const row = el("div", null, "row"); row.append(x);
@@ -1698,7 +1734,7 @@
       box.append(head, el("p", z.where + " · " + inside.length + (inside.length === 1 ? " persona" : " personas"), "muted"));
       const chips = el("div", null, "people");
       if (filterTag && !shown.length && inside.length) chips.append(el("span", `Nadie aquí ofrece ${filterTag}`, "muted"));
-      shown.forEach(a => { const ch = el(a.isMe ? "span" : "button", a.isMe ? "Tú" : a.name + (a.bot ? " (ejemplo)" : ""), a.isMe ? "chip chip--tu" : "chip"); if (!a.isMe) { ch.type = "button"; ch.onclick = () => openPerson(a); } chips.append(ch); });
+      shown.forEach(a => { const ch = el(a.isMe ? "span" : "button", a.isMe ? "Tú" : a.name + (a.guia ? " (guía)" : a.bot ? " (ejemplo)" : ""), a.isMe ? "chip chip--tu" : "chip"); if (!a.isMe) { ch.type = "button"; ch.onclick = () => openPerson(a); } chips.append(ch); });
       if (priv > 0) chips.append(el("span", `+${priv} en privado`, "chip chip--privado"));
       if (!inside.length) chips.append(el("span", "Nadie todavía", "muted"));
       box.append(chips); pj.append(box);
