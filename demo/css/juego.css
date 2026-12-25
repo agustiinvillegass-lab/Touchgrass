@@ -196,3 +196,5 @@ ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-2)}
   .simple .note{max-width:calc(100% - var(--s-4))}
 }
 .simple .note.ida{opacity:0;pointer-events:none;transition:opacity .4s}
+/* En la vista simple, Feria es la entrada: va destacada hasta que alguien abre un panel */
+.simple .mnav button[data-pane="feria"][aria-pressed="false"]{color:var(--farol,#ffd166);box-shadow:inset 0 4px 0 var(--farol,#ffd166)}
