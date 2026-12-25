@@ -1309,7 +1309,8 @@
       row.append(boton("Abrir puesto", "btn--principal", () => {
         const nombre = nom.value.trim().slice(0, 32), texto = idea.value.trim().slice(0, 160);
         if (!nombre) { nom.focus(); return; } if (!texto) { idea.focus(); return; }
-        const usados = new Set(PUESTOS.map(p => p.slot)), slot = SLOTS.findIndex((_, i) => !usados.has(i));
+        const usados = new Set(PUESTOS.map(p => p.slot)); let slot = SLOTS.findIndex((_, i) => !usados.has(i));
+        if (slot < 0) { const v = PUESTOS.find(q => q.ejemplo && !q.mio && q.chainId == null); if (v) { slot = v.slot; PUESTOS.splice(PUESTOS.indexOf(v), 1); } } // un puesto real desplaza a uno de ejemplo
         if (slot < 0) { toast("No quedan puestos libres en la plaza."); return; }
         const s = { id: Math.max(0, ...PUESTOS.map(p => p.id)) + 1, slot, chainId: null, nombre, idea: texto, etapa: Number(et.value), busca: chk.checked, buscaQue: que.value.trim().slice(0, 40),
           builder: (RED && RED.direccion) || "", builderNombre: "Tú", mio: true, avances: [], opiniones: [] };
