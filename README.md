@@ -13,7 +13,7 @@ Muestra lo que estás construyendo, recibe opiniones firmadas y llega a postular
 [![Soroban](https://img.shields.io/badge/Soroban-SDK%2030-black)](https://developers.stellar.org/docs/build/smart-contracts/overview)
 ![Mobile first](https://img.shields.io/badge/dise%C3%B1o-mobile%20first-2ea44f)
 
-**[▶ Ver la portada](https://touchgrass-chile.vercel.app)** · **[Entrar a la plaza](https://touchgrass-chile.vercel.app/jugar/)**
+**[▶ Ver la portada](https://touchgrass.global)** · **[Entrar a la plaza](https://touchgrass.global/jugar/)**
 
 [El problema](#el-problema) · [La solución](#la-solución) · [Por qué en Stellar](#por-qué-en-stellar) · [Contrato](#el-contrato) · [Estado](#estado-del-proyecto) · [Hoja de ruta](#hoja-de-ruta)
 
@@ -83,7 +83,7 @@ Todo sale del contrato o del explorador de testnet:
 
 ## Demo
 
-**https://touchgrass-chile.vercel.app** es la portada; la plaza jugable está en **https://touchgrass-chile.vercel.app/jugar/**. Pensada primero para celular. Se publica en Vercel con cada push a `main` y cada pull request recibe su propio link de prueba.
+**https://touchgrass.global** es la portada; la plaza jugable está en **https://touchgrass.global/jugar/**. Pensada primero para celular. Se publica en Vercel con cada push a `main` y cada pull request recibe su propio link de prueba.
 
 En la plaza, las acciones conectadas mandan **transacciones reales a Stellar testnet** y el panel *En la red* muestra el enlace de cada una en el explorador. Entras con la huella o la cara de tu celular (passkey): eso crea un smart account en testnet y la comisión de cada transacción la paga el relayer. Donde no hay passkeys, la demo usa una cuenta de prueba que se crea en el navegador y la financia Friendbot, y lo dice. Los puestos y la noche de feria ya están en la demo y leen del contrato.
 
