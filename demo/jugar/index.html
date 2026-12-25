@@ -169,7 +169,7 @@
   [[3, 11], [5, 12], [2, 10], [3, 22], [7, 22], [11, 2], [5, 2], [19, 2], [2, 6], [2, 19], [29, 2], [2, 29], [29, 20], [29, 23], [21, 29], [28, 19], [28, 22]].forEach(([x, y]) => TREES.push(x + "," + y));
   const arboleda = (x, y) => x < 2 || y < 2;                                             // fondo e izquierda: árboles
   const cierre = (x, y) => !arboleda(x, y) && (x > 29 || y > 29) && mat(x, y) !== "adoquin"; // derecha y abajo: seto con reja, salvo la entrada
-  const SLOTS = [[20, 3], [23, 3], [26, 3], [21, 6], [24, 6], [27, 6], [28, 3], [29, 5], [18, 3], [18, 8], [29, 8]]; // puestos de la feria: una baldosa cada uno (mesa con toldo)
+  const SLOTS = [[20, 3], [23, 3], [26, 3], [21, 6], [24, 6], [27, 6], [28, 3], [29, 5], [29, 8], [18, 8], [18, 3]]; // puestos de la feria: una baldosa cada uno (mesa con toldo)
   const BLOCK = new Set([...LAMPS, ...TREES, ...LAGUNA, "14,30", ...SLOTS.map(([x, y]) => x + "," + y)]);                       // (14,30): el letrero del QR junto al arco
   MUEBLES.forEach(([k, x, y, a = 1, b = 1, o = {}]) => { if (!o.libre) for (let dx = 0; dx < (o.ele ? 1 : a); dx++) for (let dy = 0; dy < (o.ele ? 1 : b); dy++) BLOCK.add(`${x + dx},${y + dy}`); });
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (arboleda(x, y) || cierre(x, y)) BLOCK.add(x + "," + y);
