@@ -169,7 +169,7 @@
   [[3, 11], [5, 12], [2, 10], [3, 22], [7, 22], [11, 2], [5, 2], [19, 2], [2, 6], [2, 19], [29, 2], [2, 29], [29, 20], [29, 23], [21, 29], [28, 19], [28, 22]].forEach(([x, y]) => TREES.push(x + "," + y));
   const arboleda = (x, y) => x < 2 || y < 2;                                             // fondo e izquierda: árboles
   const cierre = (x, y) => !arboleda(x, y) && (x > 29 || y > 29) && mat(x, y) !== "adoquin"; // derecha y abajo: seto con reja, salvo la entrada
-  const SLOTS = [[20, 3], [23, 3], [26, 3], [21, 6], [24, 6], [27, 6], [28, 3]]; // puestos de la feria: una baldosa cada uno (mesa con toldo)
+  const SLOTS = [[20, 3], [23, 3], [26, 3], [21, 6], [24, 6], [27, 6], [28, 3], [29, 5], [18, 3], [18, 8], [29, 8]]; // puestos de la feria: una baldosa cada uno (mesa con toldo)
   const BLOCK = new Set([...LAMPS, ...TREES, ...LAGUNA, "14,30", ...SLOTS.map(([x, y]) => x + "," + y)]);                       // (14,30): el letrero del QR junto al arco
   MUEBLES.forEach(([k, x, y, a = 1, b = 1, o = {}]) => { if (!o.libre) for (let dx = 0; dx < (o.ele ? 1 : a); dx++) for (let dy = 0; dy < (o.ele ? 1 : b); dy++) BLOCK.add(`${x + dx},${y + dy}`); });
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (arboleda(x, y) || cierre(x, y)) BLOCK.add(x + "," + y);
@@ -1197,7 +1197,8 @@
   const distPuesto = s => { const sl = SLOTS[s.slot]; return sl ? Math.max(Math.abs(me.x - sl[0]), Math.abs(me.y - sl[1])) : 99; };
   function tocarPuesto(s) {
     if (distPuesto(s) <= 1.6) { cercano = s; openStall(s); return; }
-    const [x, y] = SLOTS[s.slot]; pendiente = s;
+    const sl = SLOTS[s.slot]; if (!sl) { cercano = s; openStall(s); return; } // sin lugar en el mapa: se abre desde la lista
+    const [x, y] = sl; pendiente = s;
     if (!goNear(x, y + 1)) goNear(x + 1, y);
   }
   function puestosStep() {
@@ -1424,7 +1425,7 @@
       const cfg = await RED.listo;
       const n = await RED.puestos();
       feriaRed.ok = true;
-      const ids = Array.isArray(cfg.puestos) ? cfg.puestos.map(x => Number(x && x.id != null ? x.id : x)) : Array.from({ length: Math.min(n + 1, 12) }, (_, i) => i);
+      const ids = Array.isArray(cfg.puestos) ? cfg.puestos.map(x => Number(x && x.id != null ? x.id : x)) : Array.from({ length: Math.min(n + 1, 40) }, (_, i) => i);
       for (const id of ids) {
         let p; try { p = await RED.puesto(id); } catch (e) { continue; }
         if (!p) continue;
@@ -1432,7 +1433,11 @@
         let s = PUESTOS.find(q => q.chainId === id) || PUESTOS.find(q => q.chainId == null && q.nombre.toLowerCase() === nombre.toLowerCase());
         if (!s && builder && builder === RED.direccion) s = PUESTOS.find(q => q.mio && q.chainId == null);
         if (!s) {
-          const usados = new Set(PUESTOS.map(q => q.slot)), slot = SLOTS.findIndex((_, i) => !usados.has(i)); if (slot < 0) continue;
+          const usados = new Set(PUESTOS.map(q => q.slot)); let slot = SLOTS.findIndex((_, i) => !usados.has(i));
+          if (slot < 0) { // sin lugar libre: un puesto real desplaza a uno de ejemplo que no está en el contrato
+            const v = PUESTOS.find(q => q.ejemplo && !q.mio && q.chainId == null);
+            if (v) { slot = v.slot; PUESTOS.splice(PUESTOS.indexOf(v), 1); }
+          }
           s = { id: Math.max(0, ...PUESTOS.map(q => q.id)) + 1, slot, avances: [], opiniones: [], builderNombre: "Builder", ejemplo: false, mio: builder === RED.direccion };
           PUESTOS.push(s);
         }
@@ -1813,6 +1818,7 @@
   }
   resize(); renderPanels(); renderFeria(); tickFeria(); log("Plaza abierta. Pasa por los puestos de la feria y deja tu opinión.");
   syncFeria();
+  setInterval(() => { const a = document.activeElement; if (!document.hidden && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) syncFeria(); }, 40000);
   if (RED) { estadoRed(); setInterval(() => { if (!document.hidden) estadoRed(); }, 20000); }
   requestAnimationFrame(frame);
 })();
