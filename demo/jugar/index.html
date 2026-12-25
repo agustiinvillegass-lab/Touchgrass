@@ -707,7 +707,7 @@
       ctx.fillText(String(i + 1), cx, cy + 1);
     });
     const [x, y] = RAYUELA[RAYUELA.length - 1], [cx, cy] = iso(x - 1, y);
-    if (onScreen(cx, cy)) pill("Rayuela · cielo", cx, cy - 6, K.fondo, K.texto);
+    if (!SIMPLE && onScreen(cx, cy)) pill("Rayuela · cielo", cx, cy - 6, K.fondo, K.texto);
   }
   // Luciérnagas del Prado: pocas, de un pixel doble, que se mueven y parpadean por pasos (nada de movimiento suave).
   const BICHOS = [[3, 10], [6, 10], [9, 12], [4, 13], [8, 14], [5, 21], [8, 18], [10, 21]];
@@ -878,7 +878,8 @@
     luciernagas();
     // rótulos de la fuente y de la comida, y carteles de las zonas
     const rotulo = (texto, x, y, alto) => { const [cx, cy] = iso(x, y); if (onScreen(cx, cy, 160)) pill(texto, cx, cy - alto, K.fondo, K.texto, K.fRotulo); };
-    rotulo(window.TOUCHGRASS.nombre, C - .5, C - .5, 84); rotulo("Quiosco", QUIOSCO.x0 + .5, QUIOSCO.y0 + .5, 126); rotulo("Sopaipillas", CART[0] - .5, CART[1], 80);
+    // En la vista simple los objetos de adorno no llevan letrero: se entienden solos.
+    if (!SIMPLE) { rotulo(window.TOUCHGRASS.nombre, C - .5, C - .5, 84); rotulo("Quiosco", QUIOSCO.x0 + .5, QUIOSCO.y0 + .5, 126); rotulo("Sopaipillas", CART[0] - .5, CART[1], 80); }
     PUESTOS.forEach(s => { // nombre del puesto y "busca equipo" sobre el toldo, solo los cercanos para no tapar la plaza
       const sl = SLOTS[s.slot]; if (!sl || Math.hypot(sl[0] - me.x, sl[1] - me.y) > 7) return;
       const [cx, cy] = iso(sl[0], sl[1]); if (!onScreen(cx, cy, 120)) return;
@@ -888,10 +889,11 @@
     if (enVivo()) FERIA.finalistas.map(puestoPorId).filter(Boolean).forEach((s, i) => { const [cx, cy] = iso(4, 5); if (onScreen(cx, cy, 200)) pill((i + 1) + ". " + s.nombre, cx, cy - 150 + i * 18, K.vivo, K.tinta, K.fEtq); });
     const ppl = everyone();
     ZONES.forEach(z => {
+      if (SIMPLE && z.kind !== "feria" && z.kind !== "evento") return; // solo llevan cartel los lugares que se usan
       const [cx, cy] = iso((z.x0 + z.x1) / 2, z.y0 - 0.6); if (!onScreen(cx, cy, 160)) return;
       const here = ppl.filter(a => zoneAt(Math.round(a.x), Math.round(a.y)) === z).length;
       pill(z.name, cx, cy - 30, z.color, K.tinta, K.fZona);
-      pill(z.kind === "sala" && levelOf(me) < z.need ? "Cerrada · " + z.status : here + " aquí · " + z.status, cx, cy - 10, K.fondo, K.texto);
+      if (!SIMPLE) pill(z.kind === "sala" && levelOf(me) < z.need ? "Cerrada · " + z.status : here + " aquí · " + z.status, cx, cy - 10, K.fondo, K.texto);
     });
     hud();
   }
