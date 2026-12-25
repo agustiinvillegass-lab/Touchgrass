@@ -144,7 +144,7 @@
     ["fuente", C - 1, C - 1, 2, 2],
     ["escenario", 3, 4, 3, 3],
     // la feria de proyectos: los puestos se dibujan en el lienzo (ver SLOTS más abajo)
-    ["arco-cancha", CANCHA.x0 - 1, MY, 1, 1, { libre: true }], ["arco-cancha", CANCHA.x1 + 1, MY, 1, 1, { libre: true }], ["graderia", 21, 8, 2, 1], ["graderia", 24, 8, 2, 1],
+    ["arco-cancha", CANCHA.x0 - 1, MY, 1, 1, { libre: true }], ["arco-cancha-espalda", CANCHA.x1 + 1, MY, 1, 1, { libre: true }], ["graderia", 21, 8, 2, 1], ["graderia", 24, 8, 2, 1],
     ["andamio", 4, 23, 2, 1], ["tarros", 6, 23], ["tarros", 2, 26],
     ["sala", 24, 24, 5, 2, { flip: true }], ["mesa-sillas", 21, 25], ["mesa-sillas", 22, 27], ["mesa-sillas", 20, 27],
     ["quiosco", QUIOSCO.x0, QUIOSCO.y0, 2, 2], ["carrito", CART[0] - 1, CART[1], 2, 1], ["mesa-sillas", 13, 25], ["mesa-sillas", 19, 22],
@@ -163,7 +163,7 @@
   LAMPS.push("11,20", "23,8");
   // Bancas sueltas [x, y, volteada]: se camina hasta ellas para sentarse. Sin voltear miran al sureste; volteadas, al suroeste.
   const BANCAS = [[14, 4], [14, 9], [14, 20], [4, 14, 1], [9, 14, 1], [13, 13], [18, 13, 1], [13, 18],
-    [8, 3, 1], [10, 3, 1], [8, 5, 1], [10, 5, 1], [8, 7, 1], [10, 7, 1]]; // platea del escenario: dos columnas de tres bancas, todas mirando igual
+    [8, 3, 2], [10, 3, 2], [8, 5, 2], [10, 5, 2], [8, 7, 2], [10, 7, 2]]; // platea del escenario: dos columnas de tres bancas de espalda (2), mirando al escenario
   BANCAS.forEach(([x, y]) => BENCHES.push(x + "," + y));
   MUEBLES.forEach(([k, x, y]) => { if (k === "bancas-l") BENCHES.push(`${x + 1},${y}`, `${x},${y + 1}`); }); // los dos brazos de la banca en L
   // Árboles sueltos: lejos de la rayuela, las zonas y el punto de aparición, porque la copa tapa unas nueve baldosas hacia el fondo.
@@ -547,11 +547,11 @@
   const PIEZAS = ["baldosa-1", "baldosa-2", "baldosa-3", "adoquin-1", "adoquin-2", "adoquin-3", "gravilla-1", "gravilla-2", "madera-1", "madera-2",
     "pasto-1", "pasto-2", "pasto-flores-1", "pasto-flores-2", "pasto-flores-3", "pasto-alto-1", "agua-1", "agua-2",
     "solera-ne", "solera-no", "solera-se", "solera-so", "solera-esquina-n", "solera-esquina-s", "solera-esquina-e", "solera-esquina-o",
-    "manta", "jardinera", "mesa-sillas", "mesa-larga", "bancas-l", "banca", "carrito", "bicicletero", "graderia", "arco-cancha", "pizarra", "andamio", "tarros",
+    "manta", "jardinera", "mesa-sillas", "mesa-larga", "bancas-l", "banca", "banca-espalda", "carrito", "bicicletero", "graderia", "arco-cancha", "arco-cancha-espalda", "pizarra", "andamio", "tarros",
     "pergola", "carpa", "sala-cerrada", "sala-abierta", "arco-entrada", "seto", "reja", "guirnalda", "perro-1", "perro-2", "pelota",
     "arbol", "farol-encendido", "fuente-1", "fuente-2", "fuente-3", "quiosco", "escenario-vivo", "escenario-apagado"];
   // Ancla: el pixel de la imagen que cae en el centro de la huella.
-  const ANCLA = { jardinera: [32, 30], "mesa-sillas": [32, 46], "mesa-larga": [64, 54], "bancas-l": [64, 62], banca: [40, 54], carrito: [48, 70], bicicletero: [48, 38],
+  const ANCLA = { jardinera: [32, 30], "mesa-sillas": [32, 46], "mesa-larga": [64, 54], "bancas-l": [64, 62], banca: [40, 54], "banca-espalda": [40, 54], "arco-cancha-espalda": [32, 48], carrito: [48, 70], bicicletero: [48, 38],
     graderia: [64, 38], "arco-cancha": [32, 46], pizarra: [24, 62], andamio: [64, 102], tarros: [16, 26], pergola: [96, 118], carpa: [96, 126], sala: [160, 182],
     "arco-entrada": [64, 118], seto: [32, 46], reja: [32, 46], perro: [18, 28], arbol: [48, 134], farol: [20, 96], fuente: [64, 74], quiosco: [60, 116], escenario: [104, 164] };
   const MATK = { losa: K.piedra2, adoquin: K.piedraMedio, gravilla: K.gravilla, madera: K.madera, pasto: K.pasto1, prado: K.pasto2, cancha: K.pastoMedio, agua: K.agua2 };
@@ -683,7 +683,7 @@
     }
     MUEBLES.forEach(([k, x, y, a, b, o]) => add(k, x, y, a, b, k === "bancas-l" ? { d: x + y + .9 } : o)); // la banca en L va detrás de quien se sienta en ella
     if (im("pelota")) OBJ.push({ im: im("pelota"), x: (7 - 18) * TW / 2 + 12, y: (7 + 18) * TH / 2 - 4, sx: 0, sw: 16, h: 16, d: 25.02 }); // pelota de adorno junto al perro
-    BANCAS.forEach(([x, y, v]) => add("banca", x, y, 1, 1, { flip: !!v, d: x + y - .05 }));
+    BANCAS.forEach(([x, y, v]) => add(v === 2 ? "banca-espalda" : "banca", x, y, 1, 1, { flip: v === 1, d: x + y - .05 }));
     TREES.forEach(k => { const [x, y] = at(k); add("arbol", x, y, 1, 1, { flip: hash(x, y, 4) < .5 }); });
     LAMPS.forEach(k => { const [x, y] = at(k); add("farol", x, y); });
     if (im("guirnalda") && propias.farol.im) GUIRNALDAS.forEach(([x, y]) => OBJ.push({ im: im("guirnalda"), x: (x - y) * TW / 2, y: (x + y) * TH / 2 - 90, sx: 0, sw: 128, h: 32, d: x + y + .02 }));
