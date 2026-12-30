@@ -381,8 +381,12 @@
 
   // ---------- Stellar testnet: cada acción del evento demo es una transacción real (js/red.js) ----------
   const RED = window.TOUCHGRASS_RED;
+  // Nada se escribe sin una cuenta creada con la huella: así cada puesto, opinión y voto queda registrado con su autor.
+  const conHuella = () => !!(RED && RED.modo === "passkey");
+  let despuesDeEntrar = null; // lo que la persona quería hacer cuando se le pidió la huella
+  function pedirHuella(motivo, luego) { despuesDeEntrar = luego || null; openSignIn(motivo || "Primero entra con tu huella."); return false; }
   function enRed(texto, hacer) {
-    if (!RED) return;
+    if (!conHuella()) return;
     const d = log(texto + ": enviando a testnet…");
     RED.listo.then(hacer).then(h => {
       d.lastChild.textContent = texto + " en testnet · ";
@@ -1153,6 +1157,7 @@
   // Firma una acción en testnet y deja el estado en el propio dato: "red" + tx, o "local" + motivo.
   function firmar(texto, item, hacer) {
     const fin = () => { guardarFeria(); refrescarFeria(); };
+    if (!conHuella()) hacer = null;
     if (!RED || !hacer) {
       item.red = "local"; item.motivo = !RED ? "sin conexión con testnet" : "este puesto todavía no está en el contrato";
       log(texto + " · modo local (" + item.motivo + ")"); fin(); return Promise.resolve(null);
@@ -1247,7 +1252,8 @@
       const formOpinion = () => {
         if (!s.mio) {
           const ya = s.opiniones.some(o => o.mia);
-          if (ya) { const b = boton("Opinión enviada", "", null); b.disabled = true; c.append(el("p", "Ya dejaste tu opinión aquí.", "muted"), b); }
+          if (!conHuella()) { c.append(boton("Entra con tu huella para opinar", "btn--principal", () => pedirHuella("Para opinar primero entra con tu huella.", () => openStall(s)))); }
+          else if (ya) { const b = boton("Opinión enviada", "", null); b.disabled = true; c.append(el("p", "Ya dejaste tu opinión aquí.", "muted"), b); }
           else {
             const f = el("label", null, "campo"); f.append("Tu opinión: ¿qué mejorarías?");
             const ta = el("textarea"); ta.maxLength = 280; ta.rows = 3; ta.placeholder = "Qué funcionó, qué no entendiste, qué cambiarías."; f.append(ta);
@@ -1278,6 +1284,7 @@
         const f = el("label", null, "campo"); f.append("Mostrar avance: ¿qué cambió desde la última vez?");
         const inp = el("input"); inp.maxLength = 120; inp.placeholder = "Ej: ahora el QR funciona sin señal"; f.append(inp);
         c.append(f, boton("Mostrar avance", "btn--principal", () => {
+          if (!conHuella()) return pedirHuella("Para mostrar un avance primero entra con tu huella.");
           const nota = inp.value.trim().slice(0, 120); if (!nota) { inp.focus(); return; }
           const a = { nota, fecha: Date.now() }; s.avances.push(a); guardarFeria(); toast("Avance publicado en tu puesto."); inp.blur();
           firmar("Avance en " + s.nombre, a, s.chainId != null ? () => RED.mostrarAvance(s.chainId, nota) : null);
@@ -1296,6 +1303,7 @@
           const f = el("label", null, "campo"); f.append("¿Qué hiciste con esta opinión?");
           const q = el("input"); q.maxLength = 120; q.placeholder = "Ej: cambié la pantalla a pesos"; f.append(q);
           li.append(f, boton("Marcar útil", "btn--social", () => {
+            if (!conHuella()) return pedirHuella("Para marcar una opinión primero entra con tu huella.");
             const que = q.value.trim().slice(0, 120); if (!que) { q.focus(); return; }
             o.util = true; o.que_hice = que; o.marca = {}; guardarFeria(); q.blur();
             toast(`Marcaste la opinión de ${abrev(o.autor)} como útil: sube su reputación.`, "social");
@@ -1315,6 +1323,7 @@
     if (keep) $("card").scrollTop = top;
   }
   function dejarOpinion(s, texto) {
+    if (!conHuella()) return pedirHuella("Para opinar primero entra con tu huella.");
     const o = { autor: (RED && RED.direccion) || "", texto, fecha: Date.now(), util: false, que_hice: "", mia: true };
     s.opiniones.push(o); guardarFeria();
     toast("Opinión enviada. Si al builder le sirve, sube tu reputación.", "social");
@@ -1330,6 +1339,7 @@
   }
   function openAbrirPuesto() {
     const mio = PUESTOS.find(p => p.mio); if (mio) return openStall(mio);
+    if (!conHuella()) return pedirHuella("Para abrir tu puesto primero entra con tu huella.", openAbrirPuesto);
     card(c => {
       c.append(el("h3", "Abrir mi puesto"), el("p", "Muestra lo que estás construyendo, en el estado que esté. La gente pasa, lo prueba y te deja su opinión firmada; tú marcas las que te sirvieron y cuentas qué hiciste."));
       const campo = (txt, nodo) => { const f = el("label", null, "campo"); f.append(txt, nodo); c.append(f); return nodo; };
@@ -1352,10 +1362,6 @@
         firmar("Puesto " + nombre, s, () => RED.abrirPuesto(nombre, texto, s.etapa, s.busca).then(async h => {
           s.builder = RED.direccion || s.builder; try { s.chainId = await idDeMiPuesto(); } catch (e) {} return h;
         }));
-        setTimeout(() => { // alguien de ejemplo pasa por tu puesto, para que puedas probar "Marcar útil"
-          s.opiniones.push({ autor: GENTE[1], texto: "Lo probé en el celular: se entiende la idea, pero no supe qué hacer después del primer paso. ¿Un botón que diga qué sigue?", fecha: Date.now(), util: false, que_hice: "", ejemplo: true });
-          guardarFeria(); toast(`Alguien dejó una opinión en ${nombre}.`, "social"); refrescarFeria();
-        }, 8000);
         openStall(s);
       }), boton("Cancelar", "btn--fantasma", () => $("card").hidden = true));
       c.append(row);
@@ -1372,6 +1378,7 @@
   // El contrato solo acepta el voto de quien hizo check-in con el QR del evento.
   function votar(s) {
     if (FERIA.voto != null) return;
+    if (!conHuella()) return pedirHuella("Para votar primero entra con tu huella.");
     if (!enVivo()) { toast("La votación abre cuando se prende la plaza."); return; }
     if (checkedIn || !RED || NOCHE.chainId == null || s.chainId == null) { emitirVoto(s); return; }
     const falta = () => toast("Para votar, primero haz check-in con el QR del evento.");
@@ -1508,8 +1515,8 @@
         Object.assign(s, { chainId: id, nombre, idea: String(p.idea != null ? p.idea : s.idea || ""), etapa: Math.min(3, Number(p.etapa != null ? p.etapa : s.etapa || 0)),
           busca: !!(p.busca_equipo != null ? p.busca_equipo : s.busca), builder: builder || s.builder });
         if (deDemo.has(id)) s.ejemplo = true;
-        try { const ops = await RED.opiniones(id); if (ops && ops.length) s.opiniones = ops.map((o, i) => ({ autor: String(o.autor || ""), texto: String(o.texto || ""), fecha: fechaRed(o.fecha), util: !!o.util, que_hice: String(o.que_hice || ""), idx: o.indice != null ? Number(o.indice) : i, red: "red", mia: String(o.autor || "") === RED.direccion })); } catch (e) {}
-        try { const avs = await RED.avances(id); if (avs && avs.length) s.avances = avs.map(a => ({ nota: String(a.nota || ""), fecha: fechaRed(a.fecha), red: "red" })); } catch (e) {}
+        try { const ops = await RED.opiniones(id); if (ops) s.opiniones = ops.map((o, i) => ({ autor: String(o.autor || ""), texto: String(o.texto || ""), fecha: fechaRed(o.fecha), util: !!o.util, que_hice: String(o.que_hice || ""), idx: o.indice != null ? Number(o.indice) : i, red: "red", mia: String(o.autor || "") === RED.direccion })); } catch (e) {}
+        try { const avs = await RED.avances(id); if (avs) s.avances = avs.map(a => ({ nota: String(a.nota || ""), fecha: fechaRed(a.fecha), red: "red" })); } catch (e) {}
       }
       let fid = cfg.feria != null ? Number(cfg.feria) : null;
       if (fid == null) { try { const nf = await RED.ferias(); if (nf > 0) fid = nf; } catch (e) {} }
@@ -1520,6 +1527,7 @@
           if (loc.length) { FERIA.finalistas = loc.map(q => q.id); NOCHE.chainId = fid; NOCHE.votosRed = await RED.resultados(fid).catch(() => null); }
         } catch (e) {}
       }
+      for (let i = PUESTOS.length - 1; i >= 0; i--) { const q = PUESTOS[i]; if (!q.ejemplo && q.chainId == null && q.red !== "enviando") PUESTOS.splice(i, 1); } // lo que no está en el contrato no es un puesto
       guardarFeria(); buildSceneSiListo();
     } catch (e) { feriaRed.ok = false; feriaRed.motivo = corto(e); }
     try { if (RED.direccion) repRed = await RED.reputacion(); } catch (e) {}
@@ -1600,6 +1608,7 @@
     for (const [ox, oy] of [[1, 1], [n - 8, 1], [1, n - 8]]) { g.fillStyle = K.texto; g.fillRect(ox - 1, oy - 1, 9, 9); g.fillStyle = K.tinta; g.fillRect(ox, oy, 7, 7); g.fillStyle = K.texto; g.fillRect(ox + 1, oy + 1, 5, 5); g.fillStyle = K.tinta; g.fillRect(ox + 2, oy + 2, 3, 3); }
   }
   function openDoor(z) {
+    if (!conHuella()) return pedirHuella("Para hacer check-in primero entra con tu huella.");
     if (checkedIn) { toast(`Volviste a ${z.name}.`); log(`Volviste a ${z.name}` + (visible ? "" : " en privado")); return; }
     card(c => {
       c.append(el("h3", "QR de la puerta"), el("p", `Pantalla de la entrada de ${z.name}. El código cambia cada 30 segundos: una foto reenviada deja de servir en unos 2 minutos.`));
@@ -1649,7 +1658,8 @@
       b.onclick = async () => {
         if (!signedIn) { b.disabled = true; const ok = await crearCuenta(b); b.disabled = false; if (!ok) { b.textContent = "Crear con mi huella"; return; } }
         signedIn = true; me.profile = { trabajo: inp.value.trim().slice(0, 80), busco, ofrezco }; saveProfile();
-        $("passport").textContent = "Mi perfil"; $("passport").classList.remove("btn--principal"); $("card").hidden = true; toast("Listo. Camina al Escenario para hacer check-in."); sendPresence(); renderPanels();
+        $("passport").textContent = "Mi perfil"; $("passport").classList.remove("btn--principal"); $("card").hidden = true; toast("Listo, ya entraste con tu huella."); sendPresence(); renderPanels(); refrescarFeria();
+        if (despuesDeEntrar) { const fn = despuesDeEntrar; despuesDeEntrar = null; fn(); }
         const z = zoneAt(Math.round(me.x), Math.round(me.y)); if (z?.id === "taller") openDoor(z);
       };
       const x = el("button", "Cerrar", "btn btn--fantasma"); x.type = "button"; x.onclick = () => $("card").hidden = true;
@@ -1689,13 +1699,14 @@
         return true;
       } catch (e) {
         if (RED.canceloHuella(e)) { toast("Cancelaste la huella. Puedes intentarlo de nuevo."); return false; }
-        log("No se pudo crear la cuenta con passkey (" + (e?.message || e) + "). Sigues con una cuenta de prueba de este navegador.");
-        toast("No se pudo crear la cuenta con passkey. Sigues con una cuenta de prueba.");
-        return true;
+        log("No se pudo crear la cuenta con la huella (" + (e?.message || e) + ").");
+        toast("No se pudo crear la cuenta con la huella. Inténtalo de nuevo.");
+        return false;
       }
     }
-    log("Este navegador no tiene passkeys: usas una cuenta de prueba que vive en este navegador.");
-    return true;
+    log("Este navegador no permite entrar con la huella.");
+    toast("Este navegador no permite entrar con la huella. Abre touchgrass.global en Chrome o Safari.");
+    return false;
   }
   // ---------- mi personaje (piezas combinables) ----------
   function lookCanvas(l, view, flip) { // un cuadro "quieto" a escala 1:1 del dibujo (32x64)
@@ -1748,6 +1759,9 @@
   });
   $("visible").addEventListener("change", e => { visible = e.target.checked; if (checkedIn && me.zone === "taller") { log(visible ? "Ahora te ven en el evento" : "Ahora estás en privado en el evento"); const vis = visible; enRed("Visibilidad", () => RED.visibilidad(vis)); } sendPresence(); renderPanels(); });
   $("passport").addEventListener("click", () => openSignIn());
+  if (RED) RED.listo.then(() => { // una sesión antigua con cuenta de prueba ya no cuenta como haber entrado
+    if (signedIn && !conHuella()) { signedIn = false; saveProfile(); $("passport").textContent = "Entra con tu huella"; $("passport").classList.add("btn--principal"); renderPanels(); }
+  }).catch(() => {});
   if (signedIn) { $("passport").textContent = "Mi perfil"; $("passport").classList.remove("btn--principal"); }
   ["", ...TAGS].forEach(t => { const o = el("option", t || "Todos"); o.value = t; $("filtro").append(o); });
   $("filtro").addEventListener("change", e => { filterTag = e.target.value; renderPanels(); });
