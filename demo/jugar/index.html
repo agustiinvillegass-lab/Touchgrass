@@ -1463,6 +1463,8 @@
       const n = await RED.puestos();
       feriaRed.ok = true;
       const ids = Array.isArray(cfg.puestos) ? cfg.puestos.map(x => Number(x && x.id != null ? x.id : x)) : Array.from({ length: Math.min(n + 1, 40) }, (_, i) => i);
+      // Los puestos que creó el script de despliegue son de ejemplo, aunque estén en el contrato.
+      const deDemo = new Set(cfg.puestos && !Array.isArray(cfg.puestos) ? Object.values(cfg.puestos).map(Number) : []);
       for (const id of ids) {
         let p; try { p = await RED.puesto(id); } catch (e) { continue; }
         if (!p) continue;
@@ -1480,6 +1482,7 @@
         }
         Object.assign(s, { chainId: id, nombre, idea: String(p.idea != null ? p.idea : s.idea || ""), etapa: Math.min(3, Number(p.etapa != null ? p.etapa : s.etapa || 0)),
           busca: !!(p.busca_equipo != null ? p.busca_equipo : s.busca), builder: builder || s.builder });
+        if (deDemo.has(id)) s.ejemplo = true;
         try { const ops = await RED.opiniones(id); if (ops && ops.length) s.opiniones = ops.map((o, i) => ({ autor: String(o.autor || ""), texto: String(o.texto || ""), fecha: fechaRed(o.fecha), util: !!o.util, que_hice: String(o.que_hice || ""), idx: o.indice != null ? Number(o.indice) : i, red: "red", mia: String(o.autor || "") === RED.direccion })); } catch (e) {}
         try { const avs = await RED.avances(id); if (avs && avs.length) s.avances = avs.map(a => ({ nota: String(a.nota || ""), fecha: fechaRed(a.fecha), red: "red" })); } catch (e) {}
       }
