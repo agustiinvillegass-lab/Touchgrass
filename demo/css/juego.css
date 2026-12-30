@@ -198,3 +198,21 @@ ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-2)}
 .simple .note.ida{opacity:0;pointer-events:none;transition:opacity .4s}
 /* En la vista simple, Feria es la entrada: va destacada hasta que alguien abre un panel */
 .simple .mnav button[data-pane="feria"][aria-pressed="false"]{color:var(--farol,#ffd166);box-shadow:inset 0 4px 0 var(--farol,#ffd166)}
+/* Panel Feria: buscador, filtros y filas compactas */
+.buscador input{min-height:44px}
+.filtros{display:flex;flex-wrap:wrap;gap:var(--s-1)}
+.filtros button.chip{min-height:36px;border-color:var(--borde)}
+.filtros button.chip[aria-pressed="true"]{background:var(--farol);border-color:var(--farol);color:var(--tinta)}
+.feria-lista{display:grid;gap:var(--s-2)}
+button.ev--fila{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;gap:6px;padding:var(--s-2) var(--s-3)}
+button.ev--fila:hover,button.ev--fila:focus-visible{box-shadow:inset 0 0 0 2px var(--texto-2);outline:none}
+.ev--fila .ev-head{flex-wrap:nowrap}
+.ev--fila .ev-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev--fila .ev-idea{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--t-s)}
+.ev--fila .ev-pie{font-size:var(--t-xs)}
+.plegable{display:grid;gap:var(--s-2)}
+.plegable>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 var(--s-3);background:var(--panel);border:2px solid var(--tinta);box-shadow:inset 0 0 0 2px var(--borde);font:500 var(--t-s)/1 var(--f-pixel);color:var(--texto-2);list-style:none}
+.plegable>summary::-webkit-details-marker{display:none}
+.plegable>summary::after{content:"+";margin-left:auto;color:var(--texto)}
+.plegable[open]>summary::after{content:"−"}
+.plegable[open]{gap:var(--s-2)}

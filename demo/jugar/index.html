@@ -1244,18 +1244,32 @@
     const top = keep ? $("card").scrollTop : 0;
     card(c => {
       c.dataset.ficha = "puesto"; c.dataset.id = s.id;
+      const formOpinion = () => {
+        if (!s.mio) {
+          const ya = s.opiniones.some(o => o.mia);
+          if (ya) { const b = boton("Opinión enviada", "", null); b.disabled = true; c.append(el("p", "Ya dejaste tu opinión aquí.", "muted"), b); }
+          else {
+            const f = el("label", null, "campo"); f.append("Tu opinión: ¿qué mejorarías?");
+            const ta = el("textarea"); ta.maxLength = 280; ta.rows = 3; ta.placeholder = "Qué funcionó, qué no entendiste, qué cambiarías."; f.append(ta);
+            c.append(f, boton("Dejar opinión", "btn--principal", () => {
+              const texto = ta.value.trim().slice(0, 280); if (texto.length < 8) { ta.focus(); toast("Cuéntale un poco más al builder (mínimo 8 letras)."); return; }
+              dejarOpinion(s, texto); ta.blur();
+            }), el("p", "Una opinión por cuenta. Se firma con tu huella.", "muted"));
+          }
+        }
+        };
       const h = el("h3", s.nombre); h.append(el("span", ETAPAS[s.etapa] || "Idea", "etq etq--nivel"));
       if (s.busca) h.append(el("span", "Busca equipo", "etq etq--social"));
       if (s.ejemplo) h.append(el("span", "ejemplo", "etq etq--demo"));
       c.append(h, el("p", s.idea));
       const quien = el("p", (s.mio ? "Tu puesto" : "Puesto de " + s.builderNombre + " · " + abrev(s.builder)) + (s.busca && s.buscaQue ? " · busca: " + s.buscaQue : ""), "muted");
       quien.append(" "); quien.append(sello(s)); c.append(quien);
-      if (s.busca && !s.mio) c.append(el("p", "Busca equipo: si te interesa sumarte, acércate y conversa. Aquí la gente se conoce por lo que construye.", "muted"));
       const utiles = s.opiniones.filter(o => o.util).length;
       const hist = el("div", null, "historial"); hist.setAttribute("aria-label", "Historial del proyecto");
       [[s.avances.length, "avances mostrados"], [s.opiniones.length, "personas opinaron"], [utiles, "cambios por opiniones"]].forEach(([n, t]) => { const b = el("div", null, "dato"); b.append(el("b", String(n), "num"), el("span", t)); hist.append(b); });
-      c.append(hist, el("p", "Este historial es la prueba de participación activa del proyecto: cuántas veces mostró avances, cuántas personas opinaron y qué cambió.", "muted"));
-      c.append(el("h4", "Avances", "rotulo"));
+      c.append(hist);
+      formOpinion(); // quien visita opina primero; el detalle queda más abajo
+      c.append(el("h4", "Avances (" + s.avances.length + ")", "rotulo"));
       if (!s.avances.length) c.append(el("p", "Todavía no muestra avances.", "muted"));
       const ua = el("ul", null, "plain lista-feria");
       [...s.avances].reverse().forEach(a => { const li = el("li"); li.append(el("span", fechaCorta(a.fecha) + " · ", "muted"), document.createTextNode(a.nota + " "), sello(a)); ua.append(li); });
@@ -1271,7 +1285,7 @@
         }));
       }
       c.append(el("h4", "Opiniones firmadas (" + s.opiniones.length + ")", "rotulo"));
-      if (!s.opiniones.length) c.append(el("p", s.mio ? "Todavía nadie opina. Cuando alguien pase por tu puesto, su opinión aparece aquí." : "Nadie ha opinado todavía. Sé la primera persona.", "muted"));
+      if (!s.opiniones.length) c.append(el("p", s.mio ? "Todavía nadie opina." : "Nadie ha opinado todavía. Sé la primera persona.", "muted"));
       const uo = el("ul", null, "plain lista-feria");
       s.opiniones.forEach((o, i) => {
         const li = el("li", null, "opinion" + (o.util ? " opinion--util" : ""));
@@ -1293,18 +1307,6 @@
         uo.append(li);
       });
       c.append(uo);
-      if (!s.mio) {
-        const ya = s.opiniones.some(o => o.mia);
-        if (ya) { const b = boton("Opinión enviada", "", null); b.disabled = true; c.append(el("p", "Ya dejaste tu opinión en este puesto. Es una por cuenta: así cada opinión pesa.", "muted"), b); }
-        else {
-          const f = el("label", null, "campo"); f.append("Tu opinión: lo probaste, ¿qué mejorarías?");
-          const ta = el("textarea"); ta.maxLength = 280; ta.rows = 3; ta.placeholder = "Concreta y amable: qué funcionó, qué no entendiste, qué cambiarías."; f.append(ta);
-          c.append(f, boton("Dejar opinión", "btn--principal", () => {
-            const texto = ta.value.trim().slice(0, 280); if (texto.length < 8) { ta.focus(); toast("Cuéntale un poco más al builder (mínimo 8 letras)."); return; }
-            dejarOpinion(s, texto); ta.blur();
-          }), el("p", "Se firma con tu cuenta: una opinión por cuenta y puesto. Si al builder le sirve, la marca como útil y sube tu reputación.", "muted"));
-        }
-      }
       const row = el("div", null, "row");
       if (!PUESTOS.some(p => p.mio)) row.append(boton("Abrir mi puesto", "", openAbrirPuesto));
       row.append(boton("Cerrar", "btn--fantasma", () => $("card").hidden = true));
@@ -1423,35 +1425,58 @@
   }
 
   // ----- panel "Feria" -----
+  const feriaVista = { q: "", f: "todos", noche: false, ejemplos: false }; // lo que la persona buscó o abrió se conserva al refrescar
+  const sinTildes = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function renderFeria() {
     const p = $("p-feria"); if (!p) return;
+    const foco = document.activeElement, escribiendo = foco && foco.id === "feria-buscar", pos = escribiendo ? foco.selectionStart : 0;
     p.replaceChildren();
-    const est = el("p", null, "muted red-feria");
-    if (feriaRed.ok === true) { est.append("Conectado al contrato en testnet: abrir puesto, opinar, marcar útil y votar se firman de verdad. "); }
-    else if (feriaRed.ok === false) est.append("Modo local: " + feriaRed.motivo + ". Lo que hagas queda en este navegador y cada acción muestra si se firmó en testnet.");
-    else est.append("Conectando con testnet…");
-    p.append(est);
     const mio = PUESTOS.find(s => s.mio);
     p.append(boton(mio ? "Ver mi puesto: " + mio.nombre : "Abrir mi puesto", mio ? "" : "btn--principal", () => mio ? openStall(mio) : openAbrirPuesto()));
-    // Primero los proyectos de builders reales; la noche de feria y los ejemplos van después.
-    const reales = PUESTOS.filter(s => !s.ejemplo), ejemplos = PUESTOS.filter(s => s.ejemplo);
-    const lista = (titulo, grupo) => { if (!grupo.length) return; p.append(el("h2", titulo + " (" + grupo.length + ")", "rotulo")); grupo.forEach(fila); };
-    const fila = s => {
-      const box = el("div", null, "ev");
-      const head = el("div", null, "ev-head"); head.append(el("span", s.nombre + (s.mio ? " (tuyo)" : ""), "ev-name"), el("span", ETAPAS[s.etapa] || "Idea", "etq etq--nivel"));
-      if (s.ejemplo) head.append(el("span", "ejemplo", "etq etq--demo"));
-      box.append(head, el("p", s.idea, "muted"));
-      const chips = el("div", null, "people");
-      if (s.busca) chips.append(el("span", "Busca equipo" + (s.buscaQue ? ": " + s.buscaQue : ""), "chip chip--ofrezco"));
-      chips.append(el("span", `${s.avances.length} avances · ${s.opiniones.length} opiniones · ${s.opiniones.filter(o => o.util).length} útiles`, "muted"));
-      box.append(chips);
-      const row = el("div", null, "row");
-      row.append(boton("Ver puesto", "", () => openStall(s)), boton("Ir al puesto", "btn--fantasma", () => { closeSheet(); tocarPuesto(s); }));
-      box.append(row); p.append(box);
+    // buscador y filtros
+    const bus = el("label", null, "campo buscador"); bus.append(el("span", "Buscar proyecto", "oculto-visual"));
+    const inp = el("input"); inp.id = "feria-buscar"; inp.type = "search"; inp.placeholder = "Buscar proyecto…"; inp.value = feriaVista.q; inp.autocomplete = "off";
+    inp.oninput = () => { feriaVista.q = inp.value; pintar(); }; bus.append(inp); p.append(bus);
+    const filtros = el("div", null, "filtros"); filtros.setAttribute("role", "group"); filtros.setAttribute("aria-label", "Filtrar proyectos");
+    [["todos", "Todos"], ["equipo", "Buscan equipo"], ["sin", "Sin opiniones"]].forEach(([k, t]) => {
+      const b = el("button", t, "chip"); b.type = "button"; b.setAttribute("aria-pressed", String(feriaVista.f === k));
+      b.onclick = () => { feriaVista.f = k; filtros.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); pintar(); };
+      filtros.append(b);
+    });
+    p.append(filtros);
+    const zona = el("div", null, "feria-lista"); p.append(zona);
+    const pasa = s => {
+      if (feriaVista.f === "equipo" && !s.busca) return false;
+      if (feriaVista.f === "sin" && s.opiniones.length) return false;
+      const q = sinTildes(feriaVista.q.trim()); return !q || sinTildes(s.nombre + " " + s.idea + " " + (s.buscaQue || "")).includes(q);
     };
-    lista("Proyectos de builders", reales);
-    bloqueNoche(p);
-    lista("Proyectos de ejemplo", ejemplos);
+    const fila = s => { // una fila por proyecto: se toca entera para abrir la ficha
+      const box = el("button", null, "ev ev--fila"); box.type = "button"; box.onclick = () => openStall(s);
+      const head = el("span", null, "ev-head"); head.append(el("span", s.nombre + (s.mio ? " (tuyo)" : ""), "ev-name"), el("span", ETAPAS[s.etapa] || "Idea", "etq etq--nivel"));
+      const pie = el("span", `${s.avances.length} avances · ${s.opiniones.length} opiniones` + (s.busca ? " · busca equipo" : ""), "muted ev-pie");
+      box.append(head, el("span", s.idea, "muted ev-idea"), pie);
+      return box;
+    };
+    function pintar() {
+      zona.replaceChildren();
+      const reales = PUESTOS.filter(s => !s.ejemplo && pasa(s)), ejemplos = PUESTOS.filter(s => s.ejemplo && pasa(s));
+      zona.append(el("h2", "Proyectos de builders (" + reales.length + ")", "rotulo"));
+      if (!reales.length) zona.append(el("p", feriaVista.q || feriaVista.f !== "todos" ? "Ningún proyecto calza con lo que buscas." : "Todavía no hay proyectos. Abre el primero.", "muted"));
+      reales.forEach(s => zona.append(fila(s)));
+      const plegable = (titulo, clave, abierto, llenar) => {
+        const d = el("details", null, "plegable"); d.open = abierto; d.append(el("summary", titulo)); llenar(d);
+        d.addEventListener("toggle", () => { feriaVista[clave] = d.open; }); zona.append(d);
+      };
+      plegable("Noche de feria" + (enVivo() ? " · en vivo" : ""), "noche", feriaVista.noche || enVivo(), d => bloqueNoche(d));
+      if (ejemplos.length) plegable("Proyectos de ejemplo (" + ejemplos.length + ")", "ejemplos", feriaVista.ejemplos || !!feriaVista.q.trim(), d => ejemplos.forEach(s => d.append(fila(s))));
+    }
+    pintar();
+    const est = el("p", null, "muted red-feria");
+    if (feriaRed.ok === true) est.append("Conectado a testnet: lo que hagas se firma de verdad.");
+    else if (feriaRed.ok === false) est.append("Modo local: " + feriaRed.motivo + ". Lo que hagas queda solo en este navegador.");
+    else est.append("Conectando con testnet…");
+    p.append(est);
+    if (escribiendo) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
   }
 
   // ----- lectura del contrato: si ya tiene puestos/feria desplegados, se usan -----
@@ -1468,7 +1493,7 @@
       for (const id of ids) {
         let p; try { p = await RED.puesto(id); } catch (e) { continue; }
         if (!p) continue;
-        const nombre = String(p.nombre != null ? p.nombre : "Puesto " + id), builder = String(p.builder || "");
+        const nombre = String(p.nombre != null ? p.nombre : "Puesto " + id), builder = String(p.dueno || p.builder || ""); // en el contrato el campo se llama dueno
         let s = PUESTOS.find(q => q.chainId === id) || PUESTOS.find(q => q.chainId == null && q.nombre.toLowerCase() === nombre.toLowerCase());
         if (!s && builder && builder === RED.direccion) s = PUESTOS.find(q => q.mio && q.chainId == null);
         if (!s) {
