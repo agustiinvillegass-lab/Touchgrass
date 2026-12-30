@@ -1426,7 +1426,6 @@
   function renderFeria() {
     const p = $("p-feria"); if (!p) return;
     p.replaceChildren();
-    bloqueNoche(p);
     const est = el("p", null, "muted red-feria");
     if (feriaRed.ok === true) { est.append("Conectado al contrato en testnet: abrir puesto, opinar, marcar útil y votar se firman de verdad. "); }
     else if (feriaRed.ok === false) est.append("Modo local: " + feriaRed.motivo + ". Lo que hagas queda en este navegador y cada acción muestra si se firmó en testnet.");
@@ -1434,10 +1433,13 @@
     p.append(est);
     const mio = PUESTOS.find(s => s.mio);
     p.append(boton(mio ? "Ver mi puesto: " + mio.nombre : "Abrir mi puesto", mio ? "" : "btn--principal", () => mio ? openStall(mio) : openAbrirPuesto()));
-    p.append(el("h2", "Puestos (" + PUESTOS.length + ")", "rotulo"));
-    PUESTOS.forEach(s => {
+    // Primero los proyectos de builders reales; la noche de feria y los ejemplos van después.
+    const reales = PUESTOS.filter(s => !s.ejemplo), ejemplos = PUESTOS.filter(s => s.ejemplo);
+    const lista = (titulo, grupo) => { if (!grupo.length) return; p.append(el("h2", titulo + " (" + grupo.length + ")", "rotulo")); grupo.forEach(fila); };
+    const fila = s => {
       const box = el("div", null, "ev");
       const head = el("div", null, "ev-head"); head.append(el("span", s.nombre + (s.mio ? " (tuyo)" : ""), "ev-name"), el("span", ETAPAS[s.etapa] || "Idea", "etq etq--nivel"));
+      if (s.ejemplo) head.append(el("span", "ejemplo", "etq etq--demo"));
       box.append(head, el("p", s.idea, "muted"));
       const chips = el("div", null, "people");
       if (s.busca) chips.append(el("span", "Busca equipo" + (s.buscaQue ? ": " + s.buscaQue : ""), "chip chip--ofrezco"));
@@ -1446,7 +1448,10 @@
       const row = el("div", null, "row");
       row.append(boton("Ver puesto", "", () => openStall(s)), boton("Ir al puesto", "btn--fantasma", () => { closeSheet(); tocarPuesto(s); }));
       box.append(row); p.append(box);
-    });
+    };
+    lista("Proyectos de builders", reales);
+    bloqueNoche(p);
+    lista("Proyectos de ejemplo", ejemplos);
   }
 
   // ----- lectura del contrato: si ya tiene puestos/feria desplegados, se usan -----
